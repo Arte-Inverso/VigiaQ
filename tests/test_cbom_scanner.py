@@ -281,9 +281,26 @@ class TestCbomScanner(unittest.TestCase):
             t.start()
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+                    srv_hdr = r.headers.get("Server", "")
                     health = json.loads(r.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
                 self.assertEqual(health["producto"], "VigiaQ")
+                # Regla 6: no filtrar versión de Python ni BaseHTTP
+                self.assertNotIn("Python", srv_hdr)
+                self.assertNotIn("BaseHTTP", srv_hdr)
+
+                # Regla 6: error mudo sin detalles internos ni rutas
+                req_mal = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-git",
+                    data=b"{json_roto", method="POST",
+                    headers={"Content-Type": "application/json"},
+                )
+                import urllib.error as _ue
+                with self.assertRaises(_ue.HTTPError) as c_mal:
+                    urllib.request.urlopen(req_mal, timeout=5)
+                cuerpo_err = c_mal.exception.read().decode("utf-8")
+                self.assertNotIn("Expecting", cuerpo_err)
+                self.assertNotIn("Traceback", cuerpo_err)
 
                 req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/scan-zip?proyecto=ZipTest",

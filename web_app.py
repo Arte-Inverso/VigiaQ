@@ -415,6 +415,10 @@ class VigiaQHandler(BaseHTTPRequestHandler):
     dir_escaneos: Path = DIR_ESCANEOS
     auth: GestorAuth = GestorAuth()
 
+    def version_string(self) -> str:
+        """Regla 6 (FBI/Google): no exponer versión de Python ni BaseHTTP en la cabecera Server."""
+        return "VigiaQ"
+
     def _ip_cliente(self) -> str:
         xff = self.headers.get("X-Forwarded-For", "")
         if xff:
@@ -601,9 +605,13 @@ class VigiaQHandler(BaseHTTPRequestHandler):
 
             self._enviar_json({"error": "Endpoint no encontrado"}, HTTPStatus.NOT_FOUND)
         except (ValueError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
-            self._enviar_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            self.log_error("Solicitud inválida en %s: %s", parsed.path, exc)
+            self._enviar_json({"error": "Solicitud inválida. Verifique los parámetros o el archivo enviado."},
+                              HTTPStatus.BAD_REQUEST)
         except Exception as exc:  # noqa: BLE001
-            self._enviar_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            self.log_error("Error interno en %s: %s", parsed.path, exc)
+            self._enviar_json({"error": "Error interno al procesar la solicitud."},
+                              HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 def crear_servidor(
