@@ -66,6 +66,37 @@ def generar_informe(
     certs = sum(1 for h in hallazgos if h.fuente.value == "certificado")
     acciones = _acciones_prioritarias(hallazgos)
 
+    es_solo_tls_vivo = bool(hallazgos) and any(
+        "Endpoint TLS en vivo" in h.nombre for h in hallazgos
+    ) and all(h.linea == 0 for h in hallazgos)
+
+    if es_solo_tls_vivo:
+        alcance_html = (
+            "<li><strong>Tipo de escaneo (TLS en vivo):</strong> inspecciona el endpoint externo real "
+            "(versión TLS negociada, cipher suite, certificado X.509 servido y soporte del intercambio híbrido PQ/T "
+            "<code>X25519MLKEM768</code> según IETF RFC 10024).</li>"
+            "<li><strong>Limitaciones de esta vista:</strong> no inspecciona código fuente interno, llaves privadas en disco, "
+            "bases de datos ni dependencias. Para inventario completo, ejecute VigiaQ sobre el repositorio o configuración del servidor.</li>"
+        )
+        alcance_md = [
+            "- **Tipo de escaneo (TLS en vivo):** inspecciona protocolo TLS negociado, cipher suite, certificado X.509 y soporte híbrido PQ/T `X25519MLKEM768` (RFC 10024).",
+            "- **Limitaciones de esta vista:** no cubre código fuente interno, llaves privadas en disco, bases de datos ni dependencias; para visibilidad completa escanee el repositorio con VigiaQ.",
+        ]
+    else:
+        alcance_html = (
+            "<li><strong>Cubre:</strong> certificados y llaves (PEM, PKCS#8 DER, PKCS#12, JKS), configuraciones "
+            "(nginx, sshd, JWT, Terraform profundo, Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; "
+            "Java y otros por patrones), dependencias e inspección TLS en vivo (<code>--url</code>).</li>"
+            "<li><strong>Capacidades v0.2:</strong> comparación delta entre escaneos, modo CI (no regresión), "
+            "enlace CBOM↔SBOM y triaje semántico con LLM embebido u offline.</li>"
+            "<li><strong>Limitaciones actuales:</strong> no cubre imágenes de contenedor, análisis dinámico interno, "
+            "cifrado a nivel de base de datos ni consultas directas a APIs de nube (solo IaC declarado en el repo).</li>"
+        )
+        alcance_md = [
+            "- **Cubre:** certificados/llaves (PEM/PKCS#8/PKCS#12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), código (Python AST; Go y JS/TS estructurales; Java), dependencias e inspección TLS en vivo (`--url`).",
+            "- **Capacidades v0.2:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.",
+            "- **Limitaciones actuales:** no cubre imágenes de contenedor, análisis dinámico interno, cifrado de bases de datos ni APIs directas de nube.",
+        ]
     fecha_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     # ---------------- HTML ----------------
     tarjetas = (
@@ -195,9 +226,7 @@ PQ/T <code>X25519MLKEM768</code> (IANA <code>0x11EC</code>) para TLS 1.3 está e
 datos de larga vida útil: son vulnerables hoy ('harvest now, decrypt later'), no en 2035.</p>
 <h2>Alcance y limitaciones de esta versión</h2>
 <ul>
-<li>Cubre: certificados y llaves (PEM/PKCS8/PKCS12/JKS), configuraciones (nginx, sshd, JWT, Terraform,
-Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; otros lenguajes por patrones) y dependencias.</li>
-<li>Soporta comparación delta entre escaneos, modo CI, enlace CBOM↔SBOM y triaje con LLM embebido u offline.</li>
+{alcance_html}
 </ul>
 <footer>Generado por {NOMBRE_PRODUCTO} v{__version__} · metodología de cripto-agilidad ·
 salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
@@ -262,9 +291,9 @@ salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
            "",
            f"## Alcance y limitaciones (v{__version__})",
            "",
-           "Cubre certificados/llaves (PEM/PKCS8/PKCS12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), "
-           "código (Python AST; Go y JS/TS estructurales; resto por patrones) y dependencias. "
-           "Soporta delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM. La salida máquina-legible es `bom.json`."]
+           *alcance_md,
+           "",
+           "La salida máquina-legible es `bom.json` (CycloneDX 1.6)."]
     return html, "\n".join(md) + "\n"
 
 
