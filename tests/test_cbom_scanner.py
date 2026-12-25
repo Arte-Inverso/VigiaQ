@@ -302,6 +302,87 @@ class TestCbomScanner(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_web_app_auth_scrypt_bearer_cookie_and_rate_limit(self):
+        import io
+        import threading
+        import urllib.error
+        import urllib.request
+        import zipfile
+        from web_app import GestorAuth, crear_servidor, generar_hash_clave, verificar_hash_clave
+
+        h_pass = generar_hash_clave("ClaveMuySegura2026!")
+        self.assertTrue(h_pass.startswith("scrypt$"))
+        self.assertTrue(verificar_hash_clave("ClaveMuySegura2026!", h_pass))
+        self.assertFalse(verificar_hash_clave("otra", h_pass))
+
+        auth = GestorAuth(
+            usuario="admin",
+            clave_o_hash=h_pass,
+            api_token="tok_secreto_123",
+            secreto_sesion="sec_sesion_123",
+        )
+        buf_ok = io.BytesIO()
+        with zipfile.ZipFile(buf_ok, "w") as zf:
+            zf.writestr("app/a.py", "import hashlib\nhashlib.md5(b'1')\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = crear_servidor("127.0.0.1", 0, dir_escaneos=Path(tmp), auth=auth)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                # 1. Sin auth -> 401
+                req_noauth = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-zip?proyecto=NoAuth",
+                    data=buf_ok.getvalue(), method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_noauth, timeout=5)
+                self.assertEqual(ctx.exception.code, 401)
+
+                # 2. Con Bearer token -> 200
+                req_bearer = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-zip?proyecto=BearerOk",
+                    data=buf_ok.getvalue(), method="POST",
+                    headers={"Authorization": "Bearer tok_secreto_123"},
+                )
+                with urllib.request.urlopen(req_bearer, timeout=10) as r:
+                    self.assertEqual(r.status, 200)
+
+                # 3. Login correcto -> recibe cookie HttpOnly + SameSite=Strict
+                req_login = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/login",
+                    data=json.dumps({"usuario": "admin", "clave": "ClaveMuySegura2026!"}).encode("utf-8"),
+                    method="POST", headers={"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req_login, timeout=5) as r:
+                    cookie_hdr = r.headers.get("Set-Cookie", "")
+                self.assertIn("HttpOnly", cookie_hdr)
+                self.assertIn("SameSite=Strict", cookie_hdr)
+
+                # 4. 5 intentos fallidos -> 6to devuelve 429 Too Many Requests
+                for _ in range(5):
+                    req_bad = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/login",
+                        data=json.dumps({"usuario": "admin", "clave": "mal"}).encode("utf-8"),
+                        method="POST", headers={"Content-Type": "application/json"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as c_bad:
+                        urllib.request.urlopen(req_bad, timeout=5)
+                    self.assertEqual(c_bad.exception.code, 401)
+
+                req_blocked = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/login",
+                    data=json.dumps({"usuario": "admin", "clave": "ClaveMuySegura2026!"}).encode("utf-8"),
+                    method="POST", headers={"Content-Type": "application/json"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as c_429:
+                    urllib.request.urlopen(req_blocked, timeout=5)
+                self.assertEqual(c_429.exception.code, 429)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

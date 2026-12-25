@@ -7,6 +7,9 @@ services:
       - "8080:8080"
     volumes:
       - ./escaneos:/app/escaneos
+    env_file:
+      - path: .env
+        required: false
     environment:
       - TZ=America/Bogota
       # Opcional: habilita triaje LLM embebido (Gemini u OpenAI)

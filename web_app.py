@@ -13,16 +13,23 @@ Endpoints:
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import hmac
 import io
 import json
+import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import zipfile
 from collections import Counter
 from http import HTTPStatus
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -43,6 +50,160 @@ RE_SCAN_ID = re.compile(r"^[a-f0-9]{12}$")
 RE_GIT_URL = re.compile(r"^https://[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+(?:\.git)?$")
 
 DIR_ESCANEOS = Path(__file__).resolve().parent / "escaneos"
+
+# ---------- Seguridad de acceso (scrypt + cookie HMAC-SHA256 + Bearer + rate limit) ----------
+
+SESSION_COOKIE = "vigiaq_session"
+SESSION_TTL_S = 8 * 3600  # 8 horas
+MAX_LOGIN_INTENTOS = 5
+VENTANA_BLOQUEO_S = 15 * 60  # 15 minutos
+
+
+def generar_hash_clave(clave: str) -> str:
+    """Genera un hash seguro scrypt$salt_hex$dk_hex."""
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(clave.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"scrypt${salt.hex()}${dk.hex()}"
+
+
+def verificar_hash_clave(clave: str, almacenado: str) -> bool:
+    """Verifica contraseña en tiempo constante (soporta hash scrypt o secreto plano en env)."""
+    if almacenado.startswith("scrypt$"):
+        partes = almacenado.split("$")
+        if len(partes) != 3:
+            return False
+        try:
+            salt = bytes.fromhex(partes[1])
+            esperado = bytes.fromhex(partes[2])
+        except ValueError:
+            return False
+        calculado = hashlib.scrypt(clave.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=len(esperado))
+        return hmac.compare_digest(calculado, esperado)
+    return hmac.compare_digest(clave.encode("utf-8"), almacenado.encode("utf-8"))
+
+
+class GestorAuth:
+    """Control de acceso con cookie firmada HMAC-SHA256, Bearer token y anti-fuerza bruta."""
+
+    def __init__(
+        self,
+        usuario: str = "",
+        clave_o_hash: str = "",
+        api_token: str = "",
+        secreto_sesion: str = "",
+    ) -> None:
+        self.usuario = usuario.strip()
+        self.clave_o_hash = clave_o_hash.strip()
+        self.api_token = api_token.strip()
+        self.secreto = (secreto_sesion.strip() or secrets.token_hex(32)).encode("utf-8")
+        self._fallos: dict[str, list[float]] = {}
+
+    @property
+    def activo(self) -> bool:
+        return bool(self.clave_o_hash or self.api_token)
+
+    def esta_bloqueado(self, ip: str) -> bool:
+        ahora = time.time()
+        recientes = [t for t in self._fallos.get(ip, []) if ahora - t < VENTANA_BLOQUEO_S]
+        self._fallos[ip] = recientes
+        return len(recientes) >= MAX_LOGIN_INTENTOS
+
+    def registrar_fallo(self, ip: str) -> None:
+        self._fallos.setdefault(ip, []).append(time.time())
+
+    def limpiar_fallos(self, ip: str) -> None:
+        self._fallos.pop(ip, None)
+
+    def autenticar_credenciales(self, usuario: str, clave: str, ip: str) -> bool:
+        if self.esta_bloqueado(ip):
+            return False
+        user_ok = (not self.usuario) or hmac.compare_digest(usuario.strip(), self.usuario)
+        pass_ok = bool(self.clave_o_hash) and verificar_hash_clave(clave, self.clave_o_hash)
+        if user_ok and pass_ok:
+            self.limpiar_fallos(ip)
+            return True
+        self.registrar_fallo(ip)
+        return False
+
+    def emitir_cookie(self, usuario: str) -> str:
+        exp = int(time.time()) + SESSION_TTL_S
+        payload = base64.urlsafe_b64encode(f"{usuario}|{exp}".encode("utf-8")).decode("ascii")
+        firma = hmac.new(self.secreto, payload.encode("ascii"), hashlib.sha256).hexdigest()
+        return f"{payload}.{firma}"
+
+    def validar_cookie(self, valor: str) -> bool:
+        if not valor or "." not in valor:
+            return False
+        payload, firma = valor.rsplit(".", 1)
+        esperada = hmac.new(self.secreto, payload.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(firma, esperada):
+            return False
+        try:
+            dec = base64.urlsafe_b64decode(payload.encode("ascii")).decode("utf-8")
+            _, exp_s = dec.rsplit("|", 1)
+            return int(exp_s) > int(time.time())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def validar_bearer(self, header_auth: str) -> bool:
+        if not self.api_token or not header_auth.startswith("Bearer "):
+            return False
+        token = header_auth[7:].strip()
+        return hmac.compare_digest(token, self.api_token)
+
+
+LOGIN_HTML = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acceso — {NOMBRE_PRODUCTO} v{__version__}</title>
+<style>
+:root {{ --bg:#0f172a; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#14b8a6; --line:#334155; }}
+* {{ box-sizing:border-box; }}
+body {{ margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; padding:1rem; }}
+.box {{ width:100%; max-width:380px; background:var(--card); border:1px solid var(--line);
+  border-radius:14px; padding:1.8rem; }}
+h1 {{ margin:0 0 .3rem; font-size:1.5rem; }}
+p {{ margin:0 0 1.2rem; color:var(--muted); font-size:.9rem; }}
+label {{ display:block; font-size:.85rem; color:var(--muted); margin:.7rem 0 .25rem; }}
+input {{ width:100%; padding:.65rem; border-radius:8px; border:1px solid var(--line);
+  background:#0f172a; color:var(--ink); }}
+button {{ margin-top:1.2rem; width:100%; padding:.75rem; border:none; border-radius:8px;
+  background:var(--accent); color:#042f2e; font-weight:700; font-size:.95rem; cursor:pointer; }}
+#err {{ margin-top:.8rem; color:#fca5a5; font-size:.88rem; min-height:1.2em; }}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>{NOMBRE_PRODUCTO} <small style="color:var(--accent);font-size:.6em;">v{__version__}</small></h1>
+  <p>Acceso restringido · Inventario CBOM Post-Cuántico</p>
+  <form id="f">
+    <label>Usuario</label>
+    <input id="u" type="text" autocomplete="username" required value="admin">
+    <label>Contraseña</label>
+    <input id="p" type="password" autocomplete="current-password" required>
+    <button type="submit">Iniciar sesión</button>
+  </form>
+  <div id="err"></div>
+</div>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {{
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+  const resp = await fetch('/api/login', {{
+    method: 'POST', headers: {{'Content-Type':'application/json'}},
+    body: JSON.stringify({{ usuario: document.getElementById('u').value, clave: document.getElementById('p').value }})
+  }});
+  if (resp.ok) {{ window.location.href = '/'; return; }}
+  const d = await resp.json().catch(() => ({{}}));
+  err.textContent = d.error || 'Credenciales inválidas';
+}});
+</script>
+</body>
+</html>"""
 
 
 def _extraer_zip_seguro(data: bytes, destino: Path) -> None:
@@ -129,7 +290,10 @@ iframe {{ width:100%; height:620px; border:1px solid var(--line); border-radius:
 </head>
 <body>
 <main>
-  <h1>{NOMBRE_PRODUCTO} <small style="color:var(--accent);font-size:.55em;">v{__version__}</small></h1>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+    <h1>{NOMBRE_PRODUCTO} <small style="color:var(--accent);font-size:.55em;">v{__version__}</small></h1>
+    <button class="tab" onclick="cerrarSesion()" style="font-size:.82rem;">Cerrar sesión</button>
+  </div>
   <p class="sub">Inventario criptográfico CBOM (CycloneDX 1.6) · NIST IR 8547 (oct. 2026) · FIPS 203/204/205 · IETF RFC 10024</p>
 
   <div class="tabs">
@@ -227,6 +391,10 @@ function escanearZip() {{
   const nombre = encodeURIComponent(document.getElementById('zip-nombre').value || f.name.replace(/\\.zip$/i, ''));
   llamar('/api/scan-zip?proyecto=' + nombre, {{ method: 'POST', body: f }});
 }}
+async function cerrarSesion() {{
+  await fetch('/api/logout', {{ method: 'POST' }});
+  window.location.href = '/login';
+}}
 </script>
 </body>
 </html>"""
@@ -234,12 +402,57 @@ function escanearZip() {{
 
 class VigiaQHandler(BaseHTTPRequestHandler):
     dir_escaneos: Path = DIR_ESCANEOS
+    auth: GestorAuth = GestorAuth()
 
-    def _enviar_json(self, payload: dict, status: int = HTTPStatus.OK) -> None:
+    def _ip_cliente(self) -> str:
+        xff = self.headers.get("X-Forwarded-For", "")
+        if xff:
+            return xff.split(",")[0].strip()
+        return self.client_address[0] if self.client_address else "unknown"
+
+    def _es_https(self) -> bool:
+        return self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+
+    def _headers_seguridad(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+
+    def _esta_autenticado(self) -> bool:
+        if not self.auth.activo:
+            return True
+        if self.auth.validar_bearer(self.headers.get("Authorization", "")):
+            return True
+        cookie_hdr = self.headers.get("Cookie", "")
+        if cookie_hdr:
+            c = SimpleCookie()
+            c.load(cookie_hdr)
+            if SESSION_COOKIE in c and self.auth.validar_cookie(c[SESSION_COOKIE].value):
+                return True
+        return False
+
+    def _exigir_auth(self, redirigir_html: bool = False) -> bool:
+        if self._esta_autenticado():
+            return True
+        if redirigir_html:
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", "/login")
+            self._headers_seguridad()
+            self.end_headers()
+            return False
+        self._enviar_json({"error": "No autorizado. Inicie sesión o envíe Authorization: Bearer <token>."},
+                          HTTPStatus.UNAUTHORIZED)
+        return False
+
+    def _enviar_json(self, payload: dict, status: int = HTTPStatus.OK, extra_headers: list[tuple[str, str]] | None = None) -> None:
         cuerpo = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(cuerpo)))
+        self._headers_seguridad()
+        for k, v in (extra_headers or []):
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(cuerpo)
 
@@ -251,20 +464,36 @@ class VigiaQHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path == "/":
-            cuerpo = UI_HTML.encode("utf-8")
+        if parsed.path == "/api/health":
+            self._enviar_json({"status": "ok", "producto": NOMBRE_PRODUCTO, "version": __version__,
+                               "auth_activa": self.auth.activo})
+            return
+
+        if parsed.path == "/login":
+            cuerpo = LOGIN_HTML.encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(cuerpo)))
+            self._headers_seguridad()
             self.end_headers()
             self.wfile.write(cuerpo)
             return
 
-        if parsed.path == "/api/health":
-            self._enviar_json({"status": "ok", "producto": NOMBRE_PRODUCTO, "version": __version__})
+        if parsed.path == "/":
+            if not self._exigir_auth(redirigir_html=True):
+                return
+            cuerpo = UI_HTML.encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self._headers_seguridad()
+            self.end_headers()
+            self.wfile.write(cuerpo)
             return
 
         if parsed.path.startswith("/descargas/"):
+            if not self._exigir_auth(redirigir_html=False):
+                return
             partes = parsed.path.strip("/").split("/")
             if len(partes) == 3 and RE_SCAN_ID.match(partes[1]) and partes[2] in ARCHIVOS_PERMITIDOS:
                 archivo = self.dir_escaneos / partes[1] / partes[2]
@@ -278,6 +507,7 @@ class VigiaQHandler(BaseHTTPRequestHandler):
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", ctype)
                     self.send_header("Content-Length", str(len(data)))
+                    self._headers_seguridad()
                     self.end_headers()
                     self.wfile.write(data)
                     return
@@ -289,6 +519,35 @@ class VigiaQHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         try:
+            if parsed.path == "/api/login":
+                ip = self._ip_cliente()
+                if self.auth.esta_bloqueado(ip):
+                    self._enviar_json({"error": "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."},
+                                      HTTPStatus.TOO_MANY_REQUESTS)
+                    return
+                datos = json.loads(self._leer_cuerpo(4096).decode("utf-8"))
+                usuario = str(datos.get("usuario") or "")
+                clave = str(datos.get("clave") or "")
+                if not self.auth.activo or self.auth.autenticar_credenciales(usuario, clave, ip):
+                    token_cookie = self.auth.emitir_cookie(usuario or "admin")
+                    flags = f"{SESSION_COOKIE}={token_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL_S}"
+                    if self._es_https():
+                        flags += "; Secure"
+                    self._enviar_json({"status": "ok"}, extra_headers=[("Set-Cookie", flags)])
+                    return
+                self._enviar_json({"error": "Usuario o contraseña incorrectos."}, HTTPStatus.UNAUTHORIZED)
+                return
+
+            if parsed.path == "/api/logout":
+                self._enviar_json(
+                    {"status": "ok"},
+                    extra_headers=[("Set-Cookie", f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")],
+                )
+                return
+
+            if not self._exigir_auth(redirigir_html=False):
+                return
+
             if parsed.path == "/api/scan-tls":
                 datos = json.loads(self._leer_cuerpo(65536).decode("utf-8"))
                 url = (datos.get("url") or "").strip()
@@ -336,11 +595,22 @@ class VigiaQHandler(BaseHTTPRequestHandler):
             self._enviar_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
-def crear_servidor(host: str = "0.0.0.0", port: int = 8080, dir_escaneos: Path | None = None) -> ThreadingHTTPServer:
+def crear_servidor(
+    host: str = "0.0.0.0",
+    port: int = 8080,
+    dir_escaneos: Path | None = None,
+    auth: GestorAuth | None = None,
+) -> ThreadingHTTPServer:
     class _Handler(VigiaQHandler):
         pass
     _Handler.dir_escaneos = dir_escaneos or DIR_ESCANEOS
     _Handler.dir_escaneos.mkdir(parents=True, exist_ok=True)
+    _Handler.auth = auth if auth is not None else GestorAuth(
+        usuario=os.environ.get("VIGIAQ_ADMIN_USER", "admin"),
+        clave_o_hash=os.environ.get("VIGIAQ_PASSWORD_HASH") or os.environ.get("VIGIAQ_ADMIN_PASSWORD", ""),
+        api_token=os.environ.get("VIGIAQ_API_TOKEN", ""),
+        secreto_sesion=os.environ.get("VIGIAQ_SESSION_SECRET", ""),
+    )
     return ThreadingHTTPServer((host, port), _Handler)
 
 
@@ -348,9 +618,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=f"Servidor web {NOMBRE_PRODUCTO} v{__version__}")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--generar-credenciales", metavar="CONTRASENA", default=None,
+                        help="Genera hash scrypt + API token + secreto de sesión listos para .env")
     args = parser.parse_args()
+    if args.generar_credenciales is not None:
+        print(f"VIGIAQ_ADMIN_USER=admin")
+        print(f"VIGIAQ_PASSWORD_HASH={generar_hash_clave(args.generar_credenciales)}")
+        print(f"VIGIAQ_API_TOKEN={secrets.token_urlsafe(32)}")
+        print(f"VIGIAQ_SESSION_SECRET={secrets.token_hex(32)}")
+        return 0
     srv = crear_servidor(args.host, args.port)
-    print(f"{NOMBRE_PRODUCTO} Web v{__version__} escuchando en http://{args.host}:{args.port}")
+    modo_auth = "ACTIVA (scrypt + HMAC-SHA256 / Bearer)" if srv.RequestHandlerClass.auth.activo else "ABIERTA (configure VIGIAQ_PASSWORD_HASH en .env)"
+    print(f"{NOMBRE_PRODUCTO} Web v{__version__} escuchando en http://{args.host}:{args.port} · Seguridad: {modo_auth}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
