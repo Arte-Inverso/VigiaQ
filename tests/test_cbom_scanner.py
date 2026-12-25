@@ -311,7 +311,8 @@ class TestCbomScanner(unittest.TestCase):
         from web_app import GestorAuth, crear_servidor, generar_hash_clave, verificar_hash_clave
 
         h_pass = generar_hash_clave("ClaveMuySegura2026!")
-        self.assertTrue(h_pass.startswith("scrypt$"))
+        self.assertTrue(h_pass.startswith("scrypt:"))
+        self.assertNotIn("$", h_pass)
         self.assertTrue(verificar_hash_clave("ClaveMuySegura2026!", h_pass))
         self.assertFalse(verificar_hash_clave("otra", h_pass))
 

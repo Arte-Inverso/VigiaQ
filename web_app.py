@@ -60,16 +60,17 @@ VENTANA_BLOQUEO_S = 15 * 60  # 15 minutos
 
 
 def generar_hash_clave(clave: str) -> str:
-    """Genera un hash seguro scrypt$salt_hex$dk_hex."""
+    """Genera un hash seguro scrypt:salt_hex:dk_hex (sin '$' para compatibilidad con Docker .env)."""
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(clave.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
-    return f"scrypt${salt.hex()}${dk.hex()}"
+    return f"scrypt:{salt.hex()}:{dk.hex()}"
 
 
 def verificar_hash_clave(clave: str, almacenado: str) -> bool:
-    """Verifica contraseña en tiempo constante (soporta hash scrypt o secreto plano en env)."""
-    if almacenado.startswith("scrypt$"):
-        partes = almacenado.split("$")
+    """Verifica contraseña en tiempo constante (soporta scrypt:, scrypt$ o secreto plano)."""
+    if almacenado.startswith(("scrypt:", "scrypt$")):
+        sep = ":" if almacenado.startswith("scrypt:") else "$"
+        partes = almacenado.split(sep)
         if len(partes) != 3:
             return False
         try:
