@@ -384,6 +384,62 @@ class TestCbomScanner(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_secrets_detector_and_strict_redaction(self):
+        aws_key = "AKIA" + "IOSFODNN7REALKEY"
+        db_pass = "Sup3rSecr3tDbPass99"
+        slack_url = "https://hooks.slack.com/services/T00001/B00002/XyZ987654321AbCd"
+        env_text = (
+            f"AWS_ACCESS_KEY_ID={aws_key}\n"
+            f"DATABASE_URL=postgres://admin:{db_pass}@db.prod.local:5432/app\n"
+            f"ALERT_WEBHOOK={slack_url}\n"
+            "DB_PASSWORD=changeme_placeholder\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".env").write_text(env_text, encoding="utf-8")
+            hallazgos = evaluar(triar(escanear(Path(tmp))))
+            secretos = [h for h in hallazgos if h.familia == "secreto_expuesto"]
+            self.assertGreaterEqual(len(secretos), 3)
+            self.assertTrue(all(h.riesgo == "CRITICO" for h in secretos))
+
+            bom_str = generar_cbom(hallazgos, "SecretTest", tmp)
+            html, md = generar_informe(hallazgos, "SecretTest", tmp)
+            # Garantizar que NINGÚN secreto crudo se filtre en salidas
+            for salida in (bom_str, html, md, *[h.snippet for h in secretos]):
+                self.assertNotIn(aws_key, salida)
+                self.assertNotIn(db_pass, salida)
+                self.assertNotIn(slack_url, salida)
+
+    def test_exposure_detector_docker_and_sshd(self):
+        compose = (
+            "services:\n"
+            "  app:\n"
+            "    privileged: true\n"
+            "    volumes:\n"
+            "      - /var/run/docker.sock:/var/run/docker.sock\n"
+            "    ports:\n"
+            '      - "5432:5432"\n'
+            '      - "127.0.0.1:6379:6379"\n'
+        )
+        dockerfile_root = "FROM python:3.12-slim\nCMD ['python', 'app.py']\n"
+        dockerfile_ok = "FROM python:3.12-slim\nUSER vigiaq\nCMD ['python', 'app.py']\n"
+        sshd = "PermitRootLogin yes\nPasswordAuthentication yes\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "docker-compose.yml").write_text(compose, encoding="utf-8")
+            (Path(tmp) / "Dockerfile").write_text(dockerfile_root, encoding="utf-8")
+            (Path(tmp) / "Dockerfile.safe").write_text(dockerfile_ok, encoding="utf-8")
+            (Path(tmp) / "sshd_config").write_text(sshd, encoding="utf-8")
+
+            hallazgos = evaluar(triar(escanear(Path(tmp))))
+            nombres = [h.nombre for h in hallazgos]
+            self.assertTrue(any("docker.sock" in n for n in nombres))
+            self.assertTrue(any("privileged: true" in n for n in nombres))
+            self.assertTrue(any("5432" in n for n in nombres))
+            self.assertFalse(any("6379" in n for n in nombres))  # 127.0.0.1 no debe alertar
+            self.assertEqual(sum(1 for n in nombres if "Dockerfile ejecuta" in n), 1)
+            self.assertTrue(any("PermitRootLogin" in n for n in nombres))
+            self.assertTrue(any("PasswordAuthentication" in n for n in nombres))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,9 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..models import Hallazgo
-from . import certificates, configs, dependencies, source_code
+from . import certificates, configs, dependencies, exposure, secrets, source_code
 
-DETECTORES = (certificates, configs, source_code, dependencies)
+DETECTORES = (certificates, configs, source_code, dependencies, secrets, exposure)
 
 
 def escanear(raiz: Path, excluidos: set[str] | None = None) -> list[Hallazgo]:

@@ -50,6 +50,12 @@ FAMILIAS = {
                 nota="Punto de entrada típico para cifrado; revisar su configuración de uso."),
     "sin_cifrar": dict(nombre="Sin cifrado", vulnerable=False,
                        nota="Recurso configurado explícitamente sin cifrado en reposo o tránsito."),
+    "secreto_expuesto": dict(nombre="Secreto expuesto", vulnerable=False,
+                             nota="Credencial, token o webhook hardcodeado; explotable en minutos por agentes ofensivos."),
+    "exposicion_critica": dict(nombre="Exposición crítica", vulnerable=False,
+                               nota="Configuración de contenedor o SSH que permite escalamiento a root."),
+    "exposicion_red": dict(nombre="Exposición de red/servicio", vulnerable=False,
+                           nota="Servicio interno expuesto o configuración permisiva de acceso."),
 }
 
 # Propósitos de confidencialidad expuestos a HNDL ("harvest now, decrypt later")
@@ -117,6 +123,10 @@ REC = {
     },
     "lib": "Librería criptográfica detectada: documentar versión y usos en el CBOM; vigilar avisos de seguridad.",
     "sin_cifrar": "Activar cifrado en reposo (AES-256 / KMS gestionado) de inmediato.",
+    "secreto_expuesto": "Rotar y revocar la credencial de inmediato y moverla a un gestor de secretos (Vault / Secrets Manager / variables de entorno). "
+                        "Los marcos ofensivos agénticos retienen memoria de cada secreto descubierto.",
+    "exposicion_critica": "Eliminar de inmediato (quitar docker.sock / privileged: true o desactivar PermitRootLogin en SSH) para cerrar vías de escalamiento a root.",
+    "exposicion_red": "Restringir el puerto a 127.0.0.1 o red privada, usar usuario no-root en Dockerfile y exigir autenticación por llave (sin contraseña) en SSH.",
 }
 
 
@@ -216,6 +226,13 @@ def clasificar(h: Hallazgo) -> Hallazgo:
         nivel, rec = "BAJO", REC["lib"]
     elif fam == "sin_cifrar":
         nivel, rec = "CRITICO", REC["sin_cifrar"]
+    elif fam == "secreto_expuesto":
+        nivel, rec = "CRITICO", REC["secreto_expuesto"]
+    elif fam == "exposicion_critica":
+        nivel, rec = "CRITICO", REC["exposicion_critica"]
+    elif fam == "exposicion_red":
+        nivel = "MEDIO" if props.get("user") else "ALTO"
+        rec = REC["exposicion_red"]
 
     # HNDL: asimétricos en intercambio/firma protegen datos que se leen hoy en secreto
     if FAMILIAS.get(fam, {}).get("vulnerable") and h.proposito in PROPOSITOS_EXPUESTOS:

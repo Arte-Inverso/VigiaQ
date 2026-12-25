@@ -45,7 +45,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--linea); padding-top: 1rem
 <body><main>
 <h1>Informe CBOM — Ejemplo Logística SAS</h1>
 <p class="meta">Inventario criptográfico y exposición cuántica · C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-prototipo\ejemplo_proyecto ·
-generado 2026-12-25 · VigiaQ v0.2.0 (CycloneDX 1.6)</p>
+generado 2026-12-25 · VigiaQ v0.3.0 (CycloneDX 1.6)</p>
 <div class="tarjetas"><div class='tarjeta'><div class='n' style='color:#18181b'>30</div><div class='t'>activos criptográficos</div></div><div class='tarjeta'><div class='n' style='color:#b91c1c'>16</div><div class='t'>críticos + altos</div></div><div class='tarjeta'><div class='n' style='color:#c2410c'>3</div><div class='t'>expuestos a HNDL</div></div><div class='tarjeta'><div class='n' style='color:#18181b'>4</div><div class='t'>certificados/llaves</div></div><div class='tarjeta'><div class='n' style='color:#18181b'>7</div><div class='t'>librerías de crypto</div></div><div class='tarjeta'><div class='n' style='color:#15803d'>1</div><div class='t'>post-cuánticos</div></div></div>
 
 <h2>Lo primero que hay que decidir</h2><ol><li>[HNDL] Reemplazar por ML-KEM (FIPS 203) o híbrido PQ/T; descartar grupos finitos y variantes con SHA-1. Datos protegidos hoy pueden descifrarse en el futuro (&#x27;harvest now, decrypt later&#x27;).</li><li>RSA-1024 está por debajo del mínimo actual (2048). Retirar de inmediato.</li><li>Reemplazar por SHA-256/SHA-384 (o SHA-3) en todos los usos; prohibir usos nuevos.</li><li>Desactivar TLS 1.0/1.1: sin autenticación moderna y con suites rotas. Mínimo TLS 1.2.</li><li>[HNDL] Reemplazo obligatorio: ECDSA → ML-DSA (FIPS 204); ECDH/X25519 → ML-KEM (FIPS 203) o híbrido X25519MLKEM768 en TLS. Priorizar según exposición HNDL y plazos NIST (2030/2035). Datos protegidos hoy pueden descifrarse en el futuro (&#x27;harvest now, decrypt later&#x27;).</li></ol>
@@ -62,10 +62,8 @@ PQ/T <code>X25519MLKEM768</code> (IANA <code>0x11EC</code>) para TLS 1.3 está e
 datos de larga vida útil: son vulnerables hoy ('harvest now, decrypt later'), no en 2035.</p>
 <h2>Alcance y limitaciones de esta versión</h2>
 <ul>
-<li>Cubre: certificados y llaves (PEM/PKCS8/PKCS12/JKS), configuraciones (nginx, sshd, JWT, Terraform,
-Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; otros lenguajes por patrones) y dependencias.</li>
-<li>Soporta comparación delta entre escaneos, modo CI, enlace CBOM↔SBOM y triaje con LLM embebido u offline.</li>
+<li><strong>Cubre:</strong> certificados y llaves (PEM, PKCS#8 DER, PKCS#12, JKS), configuraciones (nginx, sshd, JWT, Terraform profundo, Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; Java y otros por patrones), dependencias, <strong>secretos/credenciales expuestas</strong> (con enmascaramiento), <strong>exposición Docker/SSH</strong> e inspección TLS en vivo (<code>--url</code>).</li><li><strong>Capacidades v0.3:</strong> comparación delta entre escaneos, modo CI (no regresión), enlace CBOM↔SBOM, triaje semántico con LLM embebido u offline y defensa preventiva frente a intrusiones automatizadas.</li><li><strong>Limitaciones actuales:</strong> no cubre imágenes de contenedor, análisis dinámico interno, cifrado a nivel de base de datos ni consultas directas a APIs de nube (solo IaC declarado en el repo).</li>
 </ul>
-<footer>Generado por VigiaQ v0.2.0 · metodología de cripto-agilidad ·
+<footer>Generado por VigiaQ v0.3.0 · metodología de cripto-agilidad ·
 salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
 </main></body></html>

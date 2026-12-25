@@ -1,6 +1,6 @@
 # Informe CBOM — Ejemplo Logística SAS
 
-Ruta escaneada: `C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-prototipo\ejemplo_proyecto` · fecha: 2026-12-25 · VigiaQ v0.2.0 (CycloneDX 1.6)
+Ruta escaneada: `C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-prototipo\ejemplo_proyecto` · fecha: 2026-12-25 · VigiaQ v0.3.0 (CycloneDX 1.6)
 
 | Nivel | Cantidad |
 |---|---|
@@ -129,6 +129,10 @@ Ruta escaneada: `C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-proto
 
 NIST IR 8547 (publicación final, 27 oct. 2026): RSA/ECC/DH deprecados para nuevos sistemas después de 2030 y prohibidos después de 2035. Reemplazos NIST: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205); híbrido TLS 1.3: X25519MLKEM768 (`0x11EC`, IETF RFC 10024).
 
-## Alcance y limitaciones (v0.2.0)
+## Alcance y limitaciones (v0.3.0)
 
-Cubre certificados/llaves (PEM/PKCS8/PKCS12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), código (Python AST; Go y JS/TS estructurales; resto por patrones) y dependencias. Soporta delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM. La salida máquina-legible es `bom.json`.
+- **Cubre:** certificados/llaves (PEM/PKCS#8/PKCS#12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), código (Python AST; Go y JS/TS estructurales; Java), dependencias, secretos/credenciales (enmascarados), exposición Docker/SSH e inspección TLS en vivo (`--url`).
+- **Capacidades v0.3:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.
+- **Limitaciones actuales:** no cubre imágenes de contenedor, análisis dinámico interno, cifrado de bases de datos ni APIs directas de nube.
+
+La salida máquina-legible es `bom.json` (CycloneDX 1.6).

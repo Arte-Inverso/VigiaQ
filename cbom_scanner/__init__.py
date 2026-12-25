@@ -10,4 +10,4 @@ clasifica su exposición cuántica según NIST IR 8547 (final, 27 oct. 2026) y g
 """
 
 NOMBRE_PRODUCTO = "VigiaQ"
-__version__ = "0.2.0"
+__version__ = "0.3.0"

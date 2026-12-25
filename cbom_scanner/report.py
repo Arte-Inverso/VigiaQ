@@ -86,15 +86,16 @@ def generar_informe(
         alcance_html = (
             "<li><strong>Cubre:</strong> certificados y llaves (PEM, PKCS#8 DER, PKCS#12, JKS), configuraciones "
             "(nginx, sshd, JWT, Terraform profundo, Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; "
-            "Java y otros por patrones), dependencias e inspección TLS en vivo (<code>--url</code>).</li>"
-            "<li><strong>Capacidades v0.2:</strong> comparación delta entre escaneos, modo CI (no regresión), "
-            "enlace CBOM↔SBOM y triaje semántico con LLM embebido u offline.</li>"
+            "Java y otros por patrones), dependencias, <strong>secretos/credenciales expuestas</strong> (con enmascaramiento), "
+            "<strong>exposición Docker/SSH</strong> e inspección TLS en vivo (<code>--url</code>).</li>"
+            "<li><strong>Capacidades v0.3:</strong> comparación delta entre escaneos, modo CI (no regresión), "
+            "enlace CBOM↔SBOM, triaje semántico con LLM embebido u offline y defensa preventiva frente a intrusiones automatizadas.</li>"
             "<li><strong>Limitaciones actuales:</strong> no cubre imágenes de contenedor, análisis dinámico interno, "
             "cifrado a nivel de base de datos ni consultas directas a APIs de nube (solo IaC declarado en el repo).</li>"
         )
         alcance_md = [
-            "- **Cubre:** certificados/llaves (PEM/PKCS#8/PKCS#12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), código (Python AST; Go y JS/TS estructurales; Java), dependencias e inspección TLS en vivo (`--url`).",
-            "- **Capacidades v0.2:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.",
+            "- **Cubre:** certificados/llaves (PEM/PKCS#8/PKCS#12/JKS), configuraciones (nginx, sshd, JWT, Terraform, K8s), código (Python AST; Go y JS/TS estructurales; Java), dependencias, secretos/credenciales (enmascarados), exposición Docker/SSH e inspección TLS en vivo (`--url`).",
+            "- **Capacidades v0.3:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.",
             "- **Limitaciones actuales:** no cubre imágenes de contenedor, análisis dinámico interno, cifrado de bases de datos ni APIs directas de nube.",
         ]
     fecha_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")

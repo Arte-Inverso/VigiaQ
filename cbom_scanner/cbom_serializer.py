@@ -37,6 +37,8 @@ PRIMITIVAS: dict[str, CryptoPrimitive] = {
     "pqc_mlkem": CryptoPrimitive.KEM, "pqc_mldsa": CryptoPrimitive.SIGNATURE,
     "pqc_slhdsa": CryptoPrimitive.SIGNATURE, "hash_stateful": CryptoPrimitive.SIGNATURE,
     "jwt": CryptoPrimitive.UNKNOWN, "keystore": CryptoPrimitive.UNKNOWN,
+    "sin_cifrar": CryptoPrimitive.UNKNOWN, "secreto_expuesto": CryptoPrimitive.UNKNOWN,
+    "exposicion_critica": CryptoPrimitive.UNKNOWN, "exposicion_red": CryptoPrimitive.UNKNOWN,
 }
 
 FUNCIONES: dict[Proposito, list[CryptoFunction]] = {
