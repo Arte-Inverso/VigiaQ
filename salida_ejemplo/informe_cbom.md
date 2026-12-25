@@ -12,6 +12,40 @@ Ruta escaneada: `C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-proto
 
 **Expuestos a HNDL:** 3 · **Post-cuánticos detectados:** 1
 
+## Mapa de activos y correlación (Grafo CBOM)
+
+```mermaid
+flowchart LR
+  n1["app/api_client.js (ALTO, 2)"]
+  n2["app/crypto_utils.py (CRITICO, 5)"]
+  n3["service/OrderService.java (CRITICO, 3)"]
+  n4["go.mod (BAJO, 1)"]
+  n5["package.json (BAJO, 2)"]
+  n6["pom.xml (BAJO, 1)"]
+  n7["requirements.txt (BAJO, 3)"]
+  n8["certs/api_ec.pem (ALTO, 1)"]
+  n9["certs/legacy_1024.key (CRITICO, 1)"]
+  n10["certs/servidor.crt (ALTO, 1)"]
+  n11["certs/servidor.key (ALTO, 1)"]
+  n12["config/nginx.conf (CRITICO, 2)"]
+  n13["config/sshd_config (CRITICO, 4)"]
+  n14["infra/main.tf (ALTO, 2)"]
+  n15["k8s/ingress.yaml (MEDIO, 1)"]
+  n1 -->|"usa_dependencia"| n5
+  n2 -->|"usa_dependencia"| n7
+  n3 -->|"usa_dependencia"| n6
+  n2 -->|"familia:rsa"| n9
+  n2 -->|"familia:rsa"| n10
+  n2 -->|"familia:rsa"| n11
+  n2 -->|"familia:rsa"| n13
+  n2 -->|"familia:rsa"| n14
+  n3 -->|"familia:rsa"| n9
+  n3 -->|"familia:rsa"| n10
+  n3 -->|"familia:rsa"| n11
+  n3 -->|"familia:rsa"| n13
+  n3 -->|"familia:rsa"| n14
+```
+
 ## Lo primero que hay que decidir
 
 1. [HNDL] Reemplazar por ML-KEM (FIPS 203) o híbrido PQ/T; descartar grupos finitos y variantes con SHA-1. Datos protegidos hoy pueden descifrarse en el futuro ('harvest now, decrypt later').

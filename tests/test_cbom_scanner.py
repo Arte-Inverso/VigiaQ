@@ -485,6 +485,36 @@ class TestCbomScanner(unittest.TestCase):
         self.assertEqual(h1.riesgo, "INFO")
         self.assertEqual(h2.riesgo, "ALTO")  # omitido por presupuesto, conserva su nivel original
 
+    def test_asset_graph_correlation_svg_and_mermaid(self):
+        from cbom_scanner.graph import construir_grafo, renderizar_mermaid, renderizar_svg
+
+        hallazgos = evaluar([
+            Hallazgo(fuente=Fuente.CODIGO, archivo="app/auth.py", linea=10,
+                     nombre="RSA-2048", familia="rsa", detalles={"bits": 2048}, proposito=Proposito.FIRMA),
+            Hallazgo(fuente=Fuente.DEPENDENCIA, archivo="requirements.txt", linea=0,
+                     nombre="Cryptography 44.0", familia="lib", detalles={"dependencia": "cryptography"}),
+            Hallazgo(fuente=Fuente.CERTIFICADO, archivo="certs/srv.crt", linea=1,
+                     nombre="Certificado RSA-2048", familia="rsa", detalles={"bits": 2048}),
+            Hallazgo(fuente=Fuente.CERTIFICADO, archivo="api.ejemplo.com:443", linea=0,
+                     nombre="Certificado RSA-2048 (firma sha256)", familia="rsa",
+                     detalles={"bits": 2048, "formato": "DER (TLS en vivo)"}),
+        ])
+        grafo = construir_grafo(hallazgos, "DemoGrafo")
+        self.assertEqual(grafo["resumen"]["nodos"], 4)
+        relaciones = {a["relacion"] for a in grafo["aristas"]}
+        self.assertIn("usa_dependencia", relaciones)
+        self.assertIn("familia:rsa", relaciones)
+
+        svg = renderizar_svg(grafo)
+        mmd = renderizar_mermaid(grafo)
+        self.assertIn("<svg", svg)
+        self.assertIn("flowchart LR", mmd)
+
+        html, md = generar_informe(hallazgos, "DemoGrafo", "/demo")
+        self.assertIn("Grafo CBOM", html)
+        self.assertIn("<svg", html)
+        self.assertIn("```mermaid", md)
+
 
 if __name__ == "__main__":
     unittest.main()

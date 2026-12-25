@@ -1,0 +1,258 @@
+{
+  "proyecto": "Ejemplo Logística SAS",
+  "resumen": {
+    "nodos": 15,
+    "aristas": 13,
+    "por_capa": {
+      "codigo": 3,
+      "dependencia": 4,
+      "infra": 8,
+      "tls_vivo": 0
+    }
+  },
+  "nodos": [
+    {
+      "id": "n1",
+      "capa": "codigo",
+      "etiqueta": "app/api_client.js",
+      "riesgo": "ALTO",
+      "cantidad": 2,
+      "familias": [
+        "aes",
+        "jwt"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n2",
+      "capa": "codigo",
+      "etiqueta": "app/crypto_utils.py",
+      "riesgo": "CRITICO",
+      "cantidad": 5,
+      "familias": [
+        "aes",
+        "jwt",
+        "md5",
+        "rsa",
+        "sha2"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n3",
+      "capa": "codigo",
+      "etiqueta": "service/OrderService.java",
+      "riesgo": "CRITICO",
+      "cantidad": 3,
+      "familias": [
+        "aes",
+        "md5",
+        "rsa"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n4",
+      "capa": "dependencia",
+      "etiqueta": "go.mod",
+      "riesgo": "BAJO",
+      "cantidad": 1,
+      "familias": [
+        "lib"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n5",
+      "capa": "dependencia",
+      "etiqueta": "package.json",
+      "riesgo": "BAJO",
+      "cantidad": 2,
+      "familias": [
+        "lib"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n6",
+      "capa": "dependencia",
+      "etiqueta": "pom.xml",
+      "riesgo": "BAJO",
+      "cantidad": 1,
+      "familias": [
+        "lib"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n7",
+      "capa": "dependencia",
+      "etiqueta": "requirements.txt",
+      "riesgo": "BAJO",
+      "cantidad": 3,
+      "familias": [
+        "lib"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n8",
+      "capa": "infra",
+      "etiqueta": "certs/api_ec.pem",
+      "riesgo": "ALTO",
+      "cantidad": 1,
+      "familias": [
+        "ecc"
+      ],
+      "hndl": true
+    },
+    {
+      "id": "n9",
+      "capa": "infra",
+      "etiqueta": "certs/legacy_1024.key",
+      "riesgo": "CRITICO",
+      "cantidad": 1,
+      "familias": [
+        "rsa"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n10",
+      "capa": "infra",
+      "etiqueta": "certs/servidor.crt",
+      "riesgo": "ALTO",
+      "cantidad": 1,
+      "familias": [
+        "rsa"
+      ],
+      "hndl": true
+    },
+    {
+      "id": "n11",
+      "capa": "infra",
+      "etiqueta": "certs/servidor.key",
+      "riesgo": "ALTO",
+      "cantidad": 1,
+      "familias": [
+        "rsa"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n12",
+      "capa": "infra",
+      "etiqueta": "config/nginx.conf",
+      "riesgo": "CRITICO",
+      "cantidad": 2,
+      "familias": [
+        "protocolo_tls"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n13",
+      "capa": "infra",
+      "etiqueta": "config/sshd_config",
+      "riesgo": "CRITICO",
+      "cantidad": 4,
+      "familias": [
+        "dh",
+        "ecc",
+        "protocolo_ssh",
+        "rsa"
+      ],
+      "hndl": true
+    },
+    {
+      "id": "n14",
+      "capa": "infra",
+      "etiqueta": "infra/main.tf",
+      "riesgo": "ALTO",
+      "cantidad": 2,
+      "familias": [
+        "ecc",
+        "rsa"
+      ],
+      "hndl": false
+    },
+    {
+      "id": "n15",
+      "capa": "infra",
+      "etiqueta": "k8s/ingress.yaml",
+      "riesgo": "MEDIO",
+      "cantidad": 1,
+      "familias": [
+        "protocolo_tls"
+      ],
+      "hndl": false
+    }
+  ],
+  "aristas": [
+    {
+      "origen": "n1",
+      "destino": "n5",
+      "relacion": "usa_dependencia"
+    },
+    {
+      "origen": "n2",
+      "destino": "n7",
+      "relacion": "usa_dependencia"
+    },
+    {
+      "origen": "n3",
+      "destino": "n6",
+      "relacion": "usa_dependencia"
+    },
+    {
+      "origen": "n2",
+      "destino": "n9",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n2",
+      "destino": "n10",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n2",
+      "destino": "n11",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n2",
+      "destino": "n13",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n2",
+      "destino": "n14",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n3",
+      "destino": "n9",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n3",
+      "destino": "n10",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n3",
+      "destino": "n11",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n3",
+      "destino": "n13",
+      "relacion": "familia:rsa"
+    },
+    {
+      "origen": "n3",
+      "destino": "n14",
+      "relacion": "familia:rsa"
+    }
+  ]
+}

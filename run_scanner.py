@@ -28,6 +28,7 @@ from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
 from cbom_scanner.diff import comparar_con_anterior, evaluar_puerta_ci
+from cbom_scanner.graph import construir_grafo
 from cbom_scanner.report import generar_informe
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
 from cbom_scanner.triage import (
@@ -160,6 +161,10 @@ def principal() -> int:
 
     bom_json = generar_cbom(hallazgos, nombre, objetivo_label, sbom_path=sbom_path)
     (salida / "bom.json").write_text(bom_json, encoding="utf-8")
+    grafo = construir_grafo(hallazgos, nombre)
+    (salida / "grafo_cbom.json").write_text(
+        json.dumps(grafo, ensure_ascii=False, indent=2), encoding="utf-8",
+    )
     html, md = generar_informe(hallazgos, nombre, objetivo_label, delta=delta)
     (salida / "informe_cbom.md").write_text(md, encoding="utf-8")
     if not args.sin_html:
@@ -183,7 +188,7 @@ def principal() -> int:
     for h in hallazgos[:10]:
         print(f"  [{h.riesgo:<7}] {h.nombre} — {h.ubicacion}")
 
-    archivos = "bom.json, informe_cbom.md" + ("" if args.sin_html else ", informe_cbom.html")
+    archivos = "bom.json, grafo_cbom.json, informe_cbom.md" + ("" if args.sin_html else ", informe_cbom.html")
     if delta is not None:
         archivos += ", delta_cbom.json"
     print(f"\nSalida en {salida}: {archivos}")

@@ -7,6 +7,7 @@ from html import escape
 
 from . import NOMBRE_PRODUCTO, __version__
 from .diff import ResultadoDelta
+from .graph import construir_grafo, renderizar_mermaid, renderizar_svg
 from .models import Hallazgo
 from .risk_engine import es_post_cuantico
 
@@ -98,6 +99,17 @@ def generar_informe(
             "- **Capacidades v0.3:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.",
             "- **Limitaciones actuales:** no cubre imágenes de contenedor, análisis dinámico interno, cifrado de bases de datos ni APIs directas de nube.",
         ]
+    grafo = construir_grafo(hallazgos, nombre_proyecto)
+    grafo_svg = renderizar_svg(grafo)
+    grafo_html = (
+        "<h2>Mapa de activos y correlación (Grafo CBOM)</h2>"
+        f"<p class='meta'>Nodos: <strong>{grafo['resumen']['nodos']}</strong> · "
+        f"Correlaciones: <strong>{grafo['resumen']['aristas']}</strong> "
+        f"(línea discontinua = dependencia; línea continua = familia criptográfica compartida)</p>"
+        f"{grafo_svg}"
+        if grafo_svg else ""
+    )
+
     fecha_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     # ---------------- HTML ----------------
     tarjetas = (
@@ -213,6 +225,7 @@ footer {{ margin-top: 3rem; border-top: 1px solid var(--linea); padding-top: 1re
 generado {fecha_iso} · {NOMBRE_PRODUCTO} v{__version__} (CycloneDX 1.6)</p>
 <div class="tarjetas">{tarjetas}</div>
 {delta_html}
+{grafo_html}
 {acciones_html}
 <h2>Prioridades (top {min(25, len(hallazgos))} de {len(hallazgos)})</h2>
 <div class="envoltura-tabla"><table>
@@ -263,6 +276,14 @@ salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
             for r in delta.resueltos[:20]:
                 md.append(f"- ~~{r.nombre}~~ — `{r.archivo}` *(antes {ETIQUETAS.get(r.riesgo, r.riesgo)})*")
             md.append("")
+    grafo_md = renderizar_mermaid(grafo)
+    if grafo_md:
+        md += [
+            "## Mapa de activos y correlación (Grafo CBOM)",
+            "",
+            grafo_md,
+            "",
+        ]
     if acciones:
         md += ["## Lo primero que hay que decidir", ""]
         md += [f"{i}. {a}" for i, a in enumerate(acciones, 1)]
