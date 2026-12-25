@@ -1,0 +1,14 @@
+services:
+  vigiaq:
+    build: .
+    container_name: vigiaq-cbom
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./escaneos:/app/escaneos
+    environment:
+      - TZ=America/Bogota
+      # Opcional: habilita triaje LLM embebido (Gemini u OpenAI)
+      # - GEMINI_API_KEY=${GEMINI_API_KEY}
+      # - OPENAI_API_KEY=${OPENAI_API_KEY}

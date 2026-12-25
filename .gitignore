@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+cbom_out/
+escaneos/
+.env
+*.zip
+.DS_Store
+Thumbs.db

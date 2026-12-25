@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe CBOM (VigiaQ) — VigiaQ</title>
+<style>
+:root { --tinta:#18181b; --suave:#52525b; --linea:#e4e4e7; --fondo:#fafafa; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--fondo); color:var(--tinta);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  line-height:1.55; }
+main { max-width: 960px; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); }
+h1 { font-size: clamp(1.5rem, 5vw, 2.2rem); margin: 0 0 .3rem; }
+h2 { font-size: clamp(1.1rem, 3.5vw, 1.4rem); margin-top: 2rem; }
+.meta { color: var(--suave); font-size: .9rem; }
+.tarjetas { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap:.8rem; margin: 1.5rem 0; }
+.tarjeta { background:#fff; border:1px solid var(--linea); border-radius:10px;
+  padding: .8rem 1rem; }
+.tarjeta .n { font-size: clamp(1.3rem, 4vw, 1.9rem); font-weight:700; }
+.tarjeta .t { color:var(--suave); font-size:.8rem; }
+.badge { color:#fff; border-radius: 999px; padding: .15rem .6rem; font-size: .75rem;
+  font-weight: 600; white-space: nowrap; }
+.hndl { background:#fef3c7; color:#92400e; padding:0 .35rem; border-radius:4px;
+  font-size:.75rem; font-weight:600; }
+.envoltura-tabla { overflow-x: auto; border:1px solid var(--linea); border-radius:10px;
+  background:#fff; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: .9rem; }
+th, td { text-align:left; padding:.55rem .8rem; border-bottom:1px solid var(--linea);
+  vertical-align: top; }
+th { background:#f4f4f5; font-size:.78rem; text-transform:uppercase;
+  letter-spacing:.03em; color:var(--suave); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size:.85em; background:#f4f4f5; padding:0 .3rem; border-radius:4px;
+  overflow-wrap:anywhere; }
+small { color: var(--suave); overflow-wrap:anywhere; }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .45rem 0; }
+footer { margin-top: 3rem; border-top: 1px solid var(--linea); padding-top: 1rem;
+  color: var(--suave); font-size: .85rem; }
+@media (max-width: 640px) { th, td { padding:.45rem .5rem; } }
+</style>
+</head>
+<body><main>
+<h1>Informe CBOM — VigiaQ</h1>
+<p class="meta">Inventario criptográfico y exposición cuántica · C:\computacion cuantica\consecion\EMERTECH\z\cbom-scanner-prototipo ·
+generado 2026-12-25 · VigiaQ v0.2.0 (CycloneDX 1.6)</p>
+<div class="tarjetas"><div class='tarjeta'><div class='n' style='color:#18181b'>3</div><div class='t'>activos criptográficos</div></div><div class='tarjeta'><div class='n' style='color:#b91c1c'>3</div><div class='t'>críticos + altos</div></div><div class='tarjeta'><div class='n' style='color:#c2410c'>0</div><div class='t'>expuestos a HNDL</div></div><div class='tarjeta'><div class='n' style='color:#18181b'>0</div><div class='t'>certificados/llaves</div></div><div class='tarjeta'><div class='n' style='color:#18181b'>0</div><div class='t'>librerías de crypto</div></div><div class='tarjeta'><div class='n' style='color:#15803d'>0</div><div class='t'>post-cuánticos</div></div></div>
+
+<h2>Lo primero que hay que decidir</h2><ol><li>RSA-1024 está por debajo del mínimo actual (2048). Retirar de inmediato.</li><li>Reemplazo obligatorio: firmas → ML-DSA (FIPS 204); intercambio de llaves → ML-KEM (FIPS 203) o modo híbrido X25519MLKEM768 (RFC 10024). Inventario completo antes de planificar la migración.</li><li>Reemplazo obligatorio: ECDSA → ML-DSA (FIPS 204); ECDH/X25519 → ML-KEM (FIPS 203) o híbrido X25519MLKEM768 en TLS. Priorizar según exposición HNDL y plazos NIST (2030/2035).</li></ol>
+<h2>Prioridades (top 3 de 3)</h2>
+<div class="envoltura-tabla"><table>
+<thead><tr><th>Nivel</th><th>Activo</th><th>Ubicación</th><th>Propósito</th><th>Plazo sugerido</th></tr></thead>
+<tbody><tr><td><span class='badge' style='background:#b91c1c'>Crítico</span></td><td><strong>RSA-1024</strong><br><small>rsa1024 = rsa.generate_private_key(public_exponent=65537, key_size=1024)</small></td><td><code>make_example_project.py:59</code><br><small>Código fuente</small></td><td>Firma</td><td>inmediato</td></tr><tr><td><span class='badge' style='background:#c2410c'>Alto</span></td><td><strong>RSA-2048</strong><br><small>rsa2048 = rsa.generate_private_key(public_exponent=65537, key_size=2048)</small></td><td><code>make_example_project.py:53</code><br><small>Código fuente</small></td><td>Firma</td><td>antes de 2030 (deprecación NIST IR 8547)</td></tr><tr><td><span class='badge' style='background:#c2410c'>Alto</span></td><td><strong>ECDSA P-256</strong><br><small>ec256 = ec.generate_private_key(ec.SECP256R1())</small></td><td><code>make_example_project.py:64</code><br><small>Código fuente</small></td><td>Firma</td><td>antes de 2030 (deprecación NIST IR 8547)</td></tr></tbody></table></div>
+<h2><span class='badge' style='background:#b91c1c'>Crítico (1)</span></h2><ul><li><strong>RSA-1024</strong> — <code>make_example_project.py:59</code><br><small>RSA-1024 está por debajo del mínimo actual (2048). Retirar de inmediato.</small></li></ul><h2><span class='badge' style='background:#c2410c'>Alto (2)</span></h2><ul><li><strong>RSA-2048</strong> — <code>make_example_project.py:53</code><br><small>Reemplazo obligatorio: firmas → ML-DSA (FIPS 204); intercambio de llaves → ML-KEM (FIPS 203) o modo híbrido X25519MLKEM768 (RFC 10024). Inventario completo antes de planificar la migración.</small></li><li><strong>ECDSA P-256</strong> — <code>make_example_project.py:64</code><br><small>Reemplazo obligatorio: ECDSA → ML-DSA (FIPS 204); ECDH/X25519 → ML-KEM (FIPS 203) o híbrido X25519MLKEM768 en TLS. Priorizar según exposición HNDL y plazos NIST (2030/2035).</small></li></ul>
+<h2>Marco de referencia</h2>
+<p><strong>NIST IR 8547</strong> (publicación final, 27 oct. 2026) deprecó el uso de RSA, ECC y DH en nuevos sistemas a partir
+de 2030 y los prohibirá en estándares NIST después de 2035. Los reemplazos estandarizados son
+<strong>ML-KEM (FIPS 203)</strong>, <strong>ML-DSA (FIPS 204)</strong> y <strong>SLH-DSA (FIPS 205)</strong>; el intercambio híbrido
+PQ/T <code>X25519MLKEM768</code> (IANA <code>0x11EC</code>) para TLS 1.3 está estandarizado en <strong>IETF RFC 10024</strong>. La etiqueta HNDL señala activos de confidencialidad que protegen
+datos de larga vida útil: son vulnerables hoy ('harvest now, decrypt later'), no en 2035.</p>
+<h2>Alcance y limitaciones de esta versión</h2>
+<ul>
+<li>Cubre: certificados y llaves (PEM/PKCS8/PKCS12/JKS), configuraciones (nginx, sshd, JWT, Terraform,
+Kubernetes), código fuente (Python AST; Go y JS/TS estructurales; otros lenguajes por patrones) y dependencias.</li>
+<li>Soporta comparación delta entre escaneos, modo CI, enlace CBOM↔SBOM y triaje con LLM embebido u offline.</li>
+</ul>
+<footer>Generado por VigiaQ v0.2.0 · metodología de cripto-agilidad ·
+salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
+</main></body></html>

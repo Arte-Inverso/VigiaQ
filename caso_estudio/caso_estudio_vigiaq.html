@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caso de Estudio — VigiaQ v0.2 | Cripto-Agilidad Post-Cuántica</title>
+<style>
+:root {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #e2e8f0;
+  --accent: #0f766e;
+  --crit: #b91c1c;
+  --high: #c2410c;
+  --ok: #15803d;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.6;
+}
+main { max-width: 920px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem); }
+.eyebrow {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: #ccfbf1;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+h1 { font-size: clamp(1.7rem, 4.5vw, 2.5rem); line-height: 1.18; margin: 0.7rem 0 0.5rem; }
+h2 { font-size: clamp(1.2rem, 3vw, 1.5rem); margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: 0.35rem; }
+.lead { font-size: 1.05rem; color: var(--muted); max-width: 72ch; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.9rem;
+  margin: 1.5rem 0;
+}
+.kpi {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+}
+.kpi .val { font-size: 1.85rem; font-weight: 800; line-height: 1.1; }
+.kpi .lbl { font-size: 0.82rem; color: var(--muted); margin-top: 0.25rem; }
+.callout {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  margin: 1.3rem 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 0.92rem;
+}
+th, td { text-align: left; padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: #f1f5f9; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+}
+.badge { color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 999px; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <span class="eyebrow">Caso de Estudio · VigiaQ v0.2</span>
+  <h1>De cero visibilidad a un CBOM CycloneDX 1.6 en minutos: cómo construimos y probamos VigiaQ</h1>
+  <p class="lead">
+    Con <strong>NIST IR 8547</strong> publicado en su versión final el 27 de octubre de 2026 (RSA, ECC y DH deprecados después de 2030 y prohibidos después de 2035), el primer cuello de botella de cualquier organización en Latinoamérica no es elegir un algoritmo post-cuántico, sino responder una pregunta básica: <em>¿dónde vive hoy nuestra criptografía?</em>
+  </p>
+
+  <div class="grid">
+    <div class="kpi"><div class="val">30</div><div class="lbl">Activos inventariados (demo multi-stack)</div></div>
+    <div class="kpi"><div class="val" style="color:var(--crit)">5</div><div class="lbl">Hallazgos críticos (retiro inmediato)</div></div>
+    <div class="kpi"><div class="val" style="color:var(--high)">11</div><div class="lbl">Hallazgos altos (plan &lt; 2030)</div></div>
+    <div class="kpi"><div class="val" style="color:var(--high)">3</div><div class="lbl">Expuestos a HNDL hoy</div></div>
+    <div class="kpi"><div class="val" style="color:var(--ok)">1</div><div class="lbl">Híbrido PQ/T detectado</div></div>
+  </div>
+
+  <h2>1. El problema: el inventario manual no escala</h2>
+  <p>
+    En una empresa típica de logística, fintech o servicios, la criptografía está dispersa en certificados PEM/PKCS#8/PKCS#12, archivos de <code>nginx</code> y <code>sshd</code>, código fuente en Python/Node/Go/Java, plantillas de Terraform/Kubernetes y dependencias en <code>requirements.txt</code>, <code>package.json</code>, <code>go.mod</code> y <code>pom.xml</code>. Auditar eso a mano tarda semanas y caduca al siguiente despliegue.
+  </p>
+
+  <h2>2. Arquitectura de VigiaQ v0.2</h2>
+  <ul>
+    <li><strong>Descubrimiento multi-superficie:</strong> certificados/llaves (PEM, PKCS#8 DER, PKCS#12, JKS), configuraciones (nginx, sshd, JWT, Kubernetes y Terraform profundo incluyendo ACM, ALB/API Gateway TLS y RDS sin cifrado), código fuente (AST en Python; análisis estructural sin comentarios en Go y JS/TS; Java) y manifiestos de dependencias.</li>
+    <li><strong>Triaje determinista + cliente LLM embebido:</strong> deduplicación por ruta/línea y clasificación semántica opcional con OpenAI/Ollama o Gemini (<code>--triaje-llm</code> o veredictos offline con <code>--aplicar-triaje</code>) para filtrar menciones documentales y reducir falsos positivos.</li>
+    <li><strong>Motor de riesgo cuántico:</strong> alineado con <strong>NIST IR 8547</strong> (27 oct. 2026), <strong>FIPS 203 (ML-KEM)</strong>, <strong>FIPS 204 (ML-DSA)</strong>, <strong>FIPS 205 (SLH-DSA)</strong> e <strong>IETF RFC 10024</strong> (<code>X25519MLKEM768</code>, codepoint <code>0x11EC</code>), diferenciando exposición real a <em>Harvest Now, Decrypt Later</em> (HNDL) en confidencialidad frente a firmas digitales.</li>
+    <li><strong>Estándar e integración continua:</strong> salida <code>bom.json</code> validada contra el esquema estricto <strong>CycloneDX 1.6</strong>, enlace CBOM↔SBOM (<code>--sbom</code>), comparación delta entre escaneos (<code>--comparar</code> → <code>delta_cbom.json</code>) y puerta CI (<code>--ci --fallar-en CRITICO</code> con código de salida <code>2</code> ante regresiones).</li>
+  </ul>
+
+  <h2>3. Resultados verificados</h2>
+  <table>
+    <thead>
+      <tr><th>Escenario</th><th>Resultado</th><th>Hallazgos clave</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Ejemplo Logística SAS</strong><br><small>Python + Node + Java + Go + Terraform + K8s + nginx/sshd</small></td>
+        <td><span class="badge" style="background:var(--crit)">5 Críticos</span> <span class="badge" style="background:var(--high)">11 Altos</span></td>
+        <td>Detectó <code>diffie-hellman-group14-sha1</code> (SSH), llave privada <code>RSA-1024</code>, <code>MD5</code> en Python y Java, <code>TLS 1.0</code> en nginx, <code>JWT RS256</code> en Node y Python, llaves KMS en Terraform y el kex híbrido post-cuántico <code>mlkem768x25519-sha256</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>"Nosotros primero" (auto-escaneo de VigiaQ)</strong><br><small>Código propio del escáner</small></td>
+        <td><span class="badge" style="background:var(--crit)">1 Crítico</span> <span class="badge" style="background:var(--high)">2 Altos</span></td>
+        <td>Identificó <code>RSA-1024</code>, <code>RSA-2048</code> y <code>ECDSA P-256</code> en <code>make_example_project.py</code>. <em>Nota de transparencia:</em> corresponden al generador de certificados del laboratorio de demostración, no a criptografía de producción; el siguiente paso natural es ejecutar el mismo flujo sobre repositorios productivos de clientes.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Gobierno continuo en CI/CD:</strong> al combinar <code>--comparar bom_anterior.json --ci --fallar-en CRITICO</code>, VigiaQ permite una política de <em>cero regresiones</em>: el pipeline no bloquea a los equipos por deuda heredada ya inventariada, pero detiene el build (código <code>2</code>) si un pull request introduce un algoritmo roto o un recurso sin cifrado nuevo.
+  </div>
+
+  <h2>4. Cómo empezar en una organización (piloto de 2 a 4 semanas)</h2>
+  <ol>
+    <li><strong>Semana 1:</strong> escaneo automatizado de repositorios prioritarios y generación del CBOM CycloneDX 1.6 + enlace con el SBOM existente.</li>
+    <li><strong>Semana 2:</strong> triaje semántico asistido por IA y clasificación de activos expuestos a HNDL (datos con retención &gt; 5 años).</li>
+    <li><strong>Semanas 3–4:</strong> hoja de ruta de cripto-agilidad 2026–2030, piloto de TLS 1.3 híbrido (<code>X25519MLKEM768</code>, RFC 10024) y activación de la puerta CI con delta en el repositorio.</li>
+  </ol>
+
+  <footer>
+    Documento generado con evidencia verificada de <strong>VigiaQ v0.2.0</strong> (11/11 pruebas automatizadas pasando, esquema CycloneDX 1.6 estricto). Marco normativo: NIST IR 8547 (27 oct. 2026), FIPS 203/204/205 e IETF RFC 10024.
+  </footer>
+</main>
+</body>
+</html>

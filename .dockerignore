@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.git/
+.venv/
+venv/
+cbom_out/
+escaneos/
+salida_ejemplo/
+escaneo_propio/
+ejemplo_proyecto/
+caso_estudio/
+tests/
+*.zip
+.env

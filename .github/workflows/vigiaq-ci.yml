@@ -1,0 +1,34 @@
+name: VigiaQ CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-cbom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requisitos.txt
+
+      - name: Ejecutar pruebas unitarias e integración
+        run: python -m unittest discover -s tests -v
+
+      - name: Generar CBOM de ejemplo (CycloneDX 1.6)
+        run: python run_scanner.py ejemplo_proyecto --proyecto "Ejemplo Logística SAS" --salida cbom_out --prompt-llm
+
+      - name: Subir artefactos CBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: vigiaq-cbom-ejemplo
+          path: cbom_out/

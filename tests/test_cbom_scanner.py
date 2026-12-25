@@ -1,0 +1,307 @@
+"""Suite de pruebas unitarias e integración para CBOM Scanner Prototipo."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from cbom_scanner.cbom_serializer import generar_cbom
+from cbom_scanner.detectors import escanear
+from cbom_scanner.detectors.certificates import detectar as detectar_certs
+from cbom_scanner.detectors.configs import detectar as detectar_configs
+from cbom_scanner.detectors.source_code import _analizar_go, _analizar_js_ts, _analizar_python, _mapear_java
+from cbom_scanner.diff import comparar_con_anterior, evaluar_puerta_ci
+from cbom_scanner.models import Fuente, Hallazgo, Proposito
+from cbom_scanner.report import generar_informe
+from cbom_scanner.risk_engine import clasificar, evaluar
+from cbom_scanner.triage import aplicar_veredictos_llm, cargar_veredictos_jsonl, triar
+
+
+class TestCbomScanner(unittest.TestCase):
+    def test_triage_windows_paths_and_node_modules_drop(self):
+        h_test = Hallazgo(
+            fuente=Fuente.CODIGO, archivo=r"tests\test_crypto.py", linea=10,
+            nombre="RSA-2048", familia="rsa", confianza=1.0,
+        )
+        h_nm = Hallazgo(
+            fuente=Fuente.CODIGO, archivo=r"web\node_modules\pkg\index.js", linea=5,
+            nombre="MD5", familia="md5", confianza=1.0,
+        )
+        res = triar([h_test, h_nm])
+        self.assertEqual(len(res), 1)
+        self.assertAlmostEqual(res[0].confianza, 0.4)
+
+    def test_python_ast_no_false_positives_on_local_calls(self):
+        codigo = (
+            "def encrypt(x): return x\n"
+            "def sign(x): return x\n"
+            "def encode(x): return x\n"
+            "def new(x): return x\n"
+            "encrypt('a'); sign('b'); encode('c'); new('d')\n"
+            "from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n"
+            "c = AESGCM(b'0'*32)\n"
+        )
+        hallazgos = _analizar_python(codigo, "app/mod.py")
+        nombres = [h.nombre for h in hallazgos]
+        self.assertEqual(nombres, ["AES-GCM"])
+
+    def test_java_desede_detection(self):
+        res = _mapear_java("DESede/CBC/PKCS5Padding")
+        self.assertIsNotNone(res)
+        self.assertEqual(res["familia"], "3des")
+
+    def test_pkcs8_der_private_key(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        der = key.private_bytes(
+            encoding=serialization.Encoding.DER,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "llave.p8"
+            p.write_bytes(der)
+            hallazgos = detectar_certs(Path(tmp))
+            self.assertEqual(len(hallazgos), 1)
+            self.assertEqual(hallazgos[0].familia, "rsa")
+            self.assertEqual(hallazgos[0].detalles.get("bits"), 2048)
+            self.assertIn("RSA-2048", hallazgos[0].nombre)
+
+    def test_configs_ignore_comments_and_label_sslv2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nginx = Path(tmp) / "nginx.conf"
+            nginx.write_text(
+                "# ssl_protocols TLSv1.0;\n"
+                "ssl_protocols SSLv2 TLSv1.3;\n",
+                encoding="utf-8",
+            )
+            hallazgos = detectar_configs(Path(tmp))
+            nombres = [h.nombre for h in hallazgos]
+            self.assertEqual(len(hallazgos), 2)
+            self.assertIn("Protocolo SSL (SSLv2) — roto", nombres)
+            self.assertIn("Protocolo TLS 1.3 (nginx)", nombres)
+
+    def test_risk_engine_rsa1024_and_hndl(self):
+        h_1024 = clasificar(Hallazgo(
+            fuente=Fuente.CERTIFICADO, archivo="certs/old.key", linea=1,
+            nombre="Llave privada RSA-1024", familia="rsa", detalles={"bits": 1024},
+        ))
+        self.assertEqual(h_1024.riesgo, "CRITICO")
+        self.assertEqual(h_1024.plazo, "inmediato")
+        self.assertIn("de inmediato", h_1024.recomendacion.lower())
+
+        h_firma = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="app/s.py", linea=1,
+            nombre="RSA-2048", familia="rsa", detalles={"bits": 2048},
+            proposito=Proposito.FIRMA,
+        ))
+        self.assertEqual(h_firma.riesgo, "ALTO")
+        self.assertFalse(h_firma.hndl)
+
+        h_kex = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="app/k.py", linea=1,
+            nombre="X25519", familia="ecc",
+            proposito=Proposito.INTERCAMBIO_LLAVES,
+        ))
+        self.assertEqual(h_kex.riesgo, "ALTO")
+        self.assertTrue(h_kex.hndl)
+
+    def test_end_to_end_ejemplo_proyecto(self):
+        ejemplo = ROOT / "ejemplo_proyecto"
+        hallazgos = evaluar(triar(escanear(ejemplo)))
+        self.assertGreater(len(hallazgos), 20)
+        # Todas las rutas deben estar normalizadas con '/'
+        for h in hallazgos:
+            self.assertNotIn("\\", h.archivo)
+        bom_str = generar_cbom(hallazgos, "Ejemplo Test", str(ejemplo))
+        bom = json.loads(bom_str)
+        self.assertEqual(bom["bomFormat"], "CycloneDX")
+        self.assertEqual(bom["specVersion"], "1.6")
+        html, md = generar_informe(hallazgos, "Ejemplo Test", str(ejemplo))
+        self.assertIn("Informe CBOM", html)
+        self.assertIn("# Informe CBOM", md)
+
+    def test_terraform_deep_analysis(self):
+        tf = (
+            'resource "aws_acm_certificate" "c" {\n'
+            '  key_algorithm = "EC_prime256v1"\n'
+            '}\n'
+            'resource "aws_lb_listener" "https" {\n'
+            '  ssl_policy = "ELBSecurityPolicy-2016-08"\n'
+            '}\n'
+            'resource "aws_db_instance" "db" {\n'
+            '  storage_encrypted = false\n'
+            '}\n'
+            'resource "google_kms_crypto_key" "k" {\n'
+            '  algorithm = "RSA_SIGN_PKCS1_2048_SHA256"\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "main.tf").write_text(tf, encoding="utf-8")
+            hallazgos = evaluar(triar(detectar_configs(Path(tmp))))
+            familias = {h.familia for h in hallazgos}
+            self.assertTrue({"ecc", "protocolo_tls", "sin_cifrar", "rsa"}.issubset(familias))
+            criticos = [h for h in hallazgos if h.riesgo == "CRITICO"]
+            self.assertGreaterEqual(len(criticos), 2)  # TLS 1.0 policy + storage_encrypted=false
+
+    def test_go_and_js_structural_detectors_ignore_comments(self):
+        go_code = (
+            "// rsa.GenerateKey(rand.Reader, 1024)\n"
+            '/* "crypto/md5" */\n'
+            'import "crypto/mlkem"\n'
+            "key, _ := rsa.GenerateKey(rand.Reader, 2048)\n"
+            "cfg := &tls.Config{MinVersion: tls.VersionTLS10, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}\n"
+        )
+        go_h = _analizar_go(go_code, "pkg/net.go")
+        go_fams = {h.familia for h in go_h}
+        self.assertNotIn("md5", go_fams)
+        self.assertIn("rsa", go_fams)
+        self.assertIn("protocolo_tls", go_fams)
+        self.assertIn("pqc_mlkem", go_fams)
+
+        js_code = (
+            "// crypto.createHash('md5')\n"
+            "const h = crypto.createHash('sha1');\n"
+            "tls.DEFAULT_MIN_VERSION = 'TLSv1.0';\n"
+            "crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });\n"
+            "jwt.sign(payload, key, { algorithm: 'RS256' });\n"
+        )
+        js_h = _analizar_js_ts(js_code, "src/auth.ts")
+        js_fams = {h.familia for h in js_h}
+        self.assertNotIn("md5", js_fams)
+        self.assertTrue({"sha1", "protocolo_tls", "rsa", "jwt"}.issubset(js_fams))
+
+    def test_delta_comparison_and_ci_gate(self):
+        h1 = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="app/a.py", linea=1,
+            nombre="MD5 (hashlib)", familia="md5", proposito=Proposito.HASH,
+        ))
+        h2 = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="app/b.py", linea=2,
+            nombre="RSA-2048", familia="rsa", detalles={"bits": 2048}, proposito=Proposito.FIRMA,
+        ))
+        h3 = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="app/c.py", linea=3,
+            nombre="SHA-1 (hashlib)", familia="sha1", proposito=Proposito.HASH,
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            bom_ant = Path(tmp) / "bom_old.json"
+            bom_ant.write_text(generar_cbom([h1, h2], "Proj", tmp), encoding="utf-8")
+
+            # Escaneo nuevo: se resolvió h1 (MD5), sigue h2 (RSA-2048), entra h3 (SHA-1 CRITICO)
+            delta = comparar_con_anterior([h2, h3], bom_ant)
+            self.assertEqual(len(delta.nuevos), 1)
+            self.assertEqual(delta.nuevos[0].nombre, "SHA-1 (hashlib)")
+            self.assertEqual(len(delta.resueltos), 1)
+            self.assertEqual(delta.resueltos[0].nombre, "MD5 (hashlib)")
+            self.assertEqual(delta.sin_cambios, 1)
+
+            # CI con delta debe fallar por el nuevo CRITICO (h3)
+            self.assertEqual(len(evaluar_puerta_ci([h2, h3], umbral="CRITICO", delta=delta)), 1)
+            # Sin h3, no hay CRITICO nuevos -> CI pasa
+            delta_ok = comparar_con_anterior([h2], bom_ant)
+            self.assertEqual(len(evaluar_puerta_ci([h2], umbral="CRITICO", delta=delta_ok)), 0)
+
+    def test_llm_triage_application_and_sbom_linking(self):
+        h_fp = clasificar(Hallazgo(
+            fuente=Fuente.CODIGO, archivo="docs/notas.js", linea=1,
+            nombre="RSA", familia="rsa",
+        ))
+        h_lib = clasificar(Hallazgo(
+            fuente=Fuente.DEPENDENCIA, archivo="requirements.txt", linea=0,
+            nombre="Cryptography (pyca) — binding OpenSSL 44.0.3", familia="lib",
+            detalles={"dependencia": "cryptography", "version": "44.0.3"},
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            veredictos_path = Path(tmp) / "veredictos.jsonl"
+            veredictos_path.write_text(
+                json.dumps({
+                    "id": 0, "es_criptografia_real": False,
+                    "proposito": "desconocido", "nota": "Mención documental, no es código activo.",
+                }) + "\n",
+                encoding="utf-8",
+            )
+            hallazgos = [h_fp, h_lib]
+            aplicados = aplicar_veredictos_llm(hallazgos, cargar_veredictos_jsonl(veredictos_path))
+            self.assertEqual(aplicados, 1)
+            self.assertEqual(h_fp.riesgo, "INFO")
+            self.assertFalse(h_fp.es_criptografia_real)
+            self.assertIn("documental", h_fp.nota_llm)
+
+            sbom_path = Path(tmp) / "sbom.json"
+            sbom_path.write_text(json.dumps({
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "components": [
+                    {"type": "library", "name": "cryptography", "version": "44.0.3",
+                     "bom-ref": "pkg:pypi/cryptography@44.0.3", "purl": "pkg:pypi/cryptography@44.0.3"}
+                ],
+            }), encoding="utf-8")
+            bom = json.loads(generar_cbom(hallazgos, "ProjSBOM", tmp, sbom_path=sbom_path))
+            lib_comp = next(c for c in bom["components"] if c["type"] == "library")
+            props = {p["name"]: p["value"] for p in lib_comp["properties"]}
+            self.assertEqual(props.get("cbom:sbom_purl"), "pkg:pypi/cryptography@44.0.3")
+            self.assertTrue(bom["metadata"]["component"].get("externalReferences"))
+
+    def test_web_app_health_and_zip_scan(self):
+        import io
+        import threading
+        import urllib.request
+        import zipfile
+        from web_app import _extraer_zip_seguro, crear_servidor
+        from cbom_scanner.detectors.live_tls import _normalizar_destino
+
+        self.assertEqual(_normalizar_destino("example.com"), ("example.com", 443))
+        self.assertEqual(_normalizar_destino("https://api.example.com:8443/v1"), ("api.example.com", 8443))
+
+        # Verificar protección contra Zip Slip
+        buf_malo = io.BytesIO()
+        with zipfile.ZipFile(buf_malo, "w") as zf:
+            zf.writestr("../escape.txt", "malicioso")
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                _extraer_zip_seguro(buf_malo.getvalue(), Path(tmp))
+
+        # Probar servidor web en puerto efímero
+        buf_ok = io.BytesIO()
+        with zipfile.ZipFile(buf_ok, "w") as zf:
+            zf.writestr("app/demo.py", "import hashlib\nhashlib.md5(b'x')\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = crear_servidor("127.0.0.1", 0, dir_escaneos=Path(tmp))
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+                    health = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(health["status"], "ok")
+                self.assertEqual(health["producto"], "VigiaQ")
+
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-zip?proyecto=ZipTest",
+                    data=buf_ok.getvalue(),
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    res = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(res["total"], 1)
+                self.assertEqual(res["por_nivel"].get("CRITICO"), 1)
+
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{res['descargas']['json']}", timeout=5) as r:
+                    bom = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(bom["specVersion"], "1.6")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
