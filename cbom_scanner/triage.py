@@ -9,12 +9,10 @@ Soporta:
 from __future__ import annotations
 
 import json
-import os
 import re
-import urllib.error
-import urllib.request
 from pathlib import Path
 
+from .llmpool import EstadisticasPool, PoolLLM, construir_cadena_llm
 from .models import Hallazgo, Proposito
 
 # Rutas típicas de prueba/documentación → menor confianza
@@ -164,38 +162,7 @@ def _extraer_json_array(texto: str) -> list[dict]:
     return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
 
 
-def _llamar_llm_openai(prompt: str, base_url: str, api_key: str, modelo: str, timeout: int) -> str:
-    url = base_url.rstrip("/") + "/chat/completions"
-    cuerpo = json.dumps({
-        "model": modelo,
-        "temperature": 0,
-        "messages": [
-            {"role": "system", "content": "Responde exclusivamente con un arreglo JSON válido sin texto adicional."},
-            {"role": "user", "content": prompt},
-        ],
-    }).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(url, data=cuerpo, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["choices"][0]["message"]["content"]
-
-
-def _llamar_llm_gemini(prompt: str, api_key: str, modelo: str, timeout: int) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}"
-    cuerpo = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
-    }).encode("utf-8")
-    req = urllib.request.Request(url, data=cuerpo, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["candidates"][0]["content"]["parts"][0]["text"]
-
-
-def triar_con_llm(
+def triar_con_llm_detallado(
     hallazgos: list[Hallazgo],
     proveedor: str | None = None,
     modelo: str | None = None,
@@ -203,29 +170,17 @@ def triar_con_llm(
     api_key: str | None = None,
     lote: int = 15,
     timeout: int = 45,
-) -> tuple[list[Hallazgo], int]:
-    """Ejecuta el triaje semántico con un LLM embebido (OpenAI-compatible o Gemini)."""
-    gemini_key = api_key or os.environ.get("GEMINI_API_KEY", "")
-    openai_key = api_key or os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
-    url_efectiva = base_url or os.environ.get("LLM_BASE_URL", "")
-
-    if not proveedor:
-        if gemini_key and not url_efectiva and not os.environ.get("OPENAI_API_KEY"):
-            proveedor = "gemini"
-        else:
-            proveedor = "openai"
-
-    if proveedor == "gemini":
-        if not gemini_key:
-            raise RuntimeError("Falta GEMINI_API_KEY para --triaje-llm con proveedor gemini.")
-        modelo_efectivo = modelo or os.environ.get("LLM_MODEL", "gemini-2.5-flash")
-    else:
-        url_efectiva = url_efectiva or "https://api.openai.com/v1"
-        if not openai_key and "localhost" not in url_efectiva and "127.0.0.1" not in url_efectiva:
-            raise RuntimeError(
-                "Falta OPENAI_API_KEY / LLM_API_KEY (o configure LLM_BASE_URL local como Ollama)."
-            )
-        modelo_efectivo = modelo or os.environ.get("LLM_MODEL", "gpt-4o-mini")
+    max_tokens: int = 0,
+    pool: PoolLLM | None = None,
+) -> tuple[list[Hallazgo], int, EstadisticasPool]:
+    """Ejecuta triaje semántico con Pool Multi-LLM (failover + presupuesto de tokens)."""
+    pool_activo = pool or PoolLLM(
+        construir_cadena_llm(
+            proveedor=proveedor, modelo=modelo, base_url=base_url,
+            api_key=api_key, timeout=timeout,
+        ),
+        max_tokens=max_tokens,
+    )
 
     todos_veredictos: list[dict] = []
     for inicio in range(0, len(hallazgos), lote):
@@ -245,14 +200,31 @@ def triar_con_llm(
             f"{PROMPT_CABECERA}\nDevuelve SOLO un arreglo JSON con un objeto por item.\n"
             f"Items:\n{json.dumps(bloque, ensure_ascii=False)}"
         )
+        bruto = pool_activo.completar(prompt)
+        if bruto is None:
+            continue
         try:
-            if proveedor == "gemini":
-                bruto = _llamar_llm_gemini(prompt, gemini_key, modelo_efectivo, timeout)
-            else:
-                bruto = _llamar_llm_openai(prompt, url_efectiva, openai_key, modelo_efectivo, timeout)
             todos_veredictos.extend(_extraer_json_array(bruto))
-        except (urllib.error.URLError, json.JSONDecodeError, KeyError, IndexError) as exc:
-            raise RuntimeError(f"Error en triaje LLM ({proveedor}/{modelo_efectivo}): {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"Respuesta LLM no es JSON válido: {exc}") from exc
 
     aplicados = aplicar_veredictos_llm(hallazgos, todos_veredictos)
-    return hallazgos, aplicados
+    return hallazgos, aplicados, pool_activo.stats
+
+
+def triar_con_llm(
+    hallazgos: list[Hallazgo],
+    proveedor: str | None = None,
+    modelo: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    lote: int = 15,
+    timeout: int = 45,
+    max_tokens: int = 0,
+) -> tuple[list[Hallazgo], int]:
+    """Interfaz simplificada compatible con v0.2: devuelve (hallazgos, aplicados)."""
+    res, aplicados, _ = triar_con_llm_detallado(
+        hallazgos, proveedor=proveedor, modelo=modelo, base_url=base_url,
+        api_key=api_key, lote=lote, timeout=timeout, max_tokens=max_tokens,
+    )
+    return res, aplicados

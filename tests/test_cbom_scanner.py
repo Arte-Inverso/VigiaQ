@@ -440,6 +440,51 @@ class TestCbomScanner(unittest.TestCase):
             self.assertTrue(any("PermitRootLogin" in n for n in nombres))
             self.assertTrue(any("PasswordAuthentication" in n for n in nombres))
 
+    def test_llm_pool_failover_and_token_budget(self):
+        from cbom_scanner.llmpool import PerfilLLM, PoolLLM, construir_cadena_llm
+        from cbom_scanner.triage import triar_con_llm_detallado
+
+        cadena = construir_cadena_llm(env={
+            "GEMINI_API_KEY": "g_key",
+            "OPENAI_API_KEY": "o_key",
+            "OLLAMA_MODEL": "qwen2.5:7b",
+        })
+        self.assertEqual([p.nombre for p in cadena], ["gemini", "openai", "ollama"])
+
+        cadena_ollama = construir_cadena_llm(
+            proveedor="ollama",
+            env={"GEMINI_API_KEY": "g_key", "OLLAMA_MODEL": "qwen2.5:7b"},
+        )
+        self.assertEqual(cadena_ollama[0].nombre, "ollama")
+
+        # Simular fallo del proveedor 1 (gemini) -> failover automático al proveedor 2 (ollama)
+        def invocador_mock(perfil: PerfilLLM, prompt: str) -> str:
+            if perfil.nombre == "gemini":
+                raise RuntimeError("HTTP 429 quota exceeded")
+            return json.dumps([
+                {"id": 0, "es_criptografia_real": False, "proposito": "desconocido", "nota": "Falso positivo en docs"}
+            ])
+
+        pool = PoolLLM(
+            [
+                PerfilLLM("gemini", "gemini", "gemini-2.5-flash", api_key="k"),
+                PerfilLLM("ollama", "openai", "qwen2.5:7b", base_url="http://127.0.0.1:11434/v1"),
+            ],
+            max_tokens=200,
+            invocador=invocador_mock,
+        )
+        h1 = clasificar(Hallazgo(fuente=Fuente.CODIGO, archivo="docs/a.js", linea=1, nombre="RSA", familia="rsa"))
+        h2 = clasificar(Hallazgo(fuente=Fuente.CODIGO, archivo="docs/b.js", linea=2, nombre="RSA", familia="rsa"))
+
+        res, aplicados, stats = triar_con_llm_detallado([h1, h2], lote=1, pool=pool)
+        self.assertEqual(aplicados, 1)
+        self.assertEqual(len(stats.fallbacks), 1)
+        self.assertEqual(stats.proveedores_usados, ["ollama/qwen2.5:7b"])
+        self.assertEqual(stats.lotes_procesados, 1)
+        self.assertEqual(stats.lotes_omitidos_presupuesto, 1)
+        self.assertEqual(h1.riesgo, "INFO")
+        self.assertEqual(h2.riesgo, "ALTO")  # omitido por presupuesto, conserva su nivel original
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,7 @@ from cbom_scanner.report import generar_informe
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
 from cbom_scanner.triage import (
     aplicar_veredictos_llm, cargar_veredictos_jsonl,
-    exportar_prompt_llm, triar, triar_con_llm,
+    exportar_prompt_llm, triar, triar_con_llm_detallado,
 )
 
 ORDEN = ("CRITICO", "ALTO", "MEDIO", "BAJO", "OK", "INFO")
@@ -55,10 +55,12 @@ def principal() -> int:
                         help="Exporta triage_llm.jsonl para clasificación con LLM")
     parser.add_argument("--triaje-llm", action="store_true",
                         help="Ejecuta triaje semántico con LLM embebido (OpenAI/Ollama/Gemini)")
-    parser.add_argument("--llm-proveedor", choices=("openai", "gemini"), default=None,
-                        help="Proveedor LLM para --triaje-llm (por defecto se detecta por env)")
+    parser.add_argument("--llm-proveedor", choices=("openai", "gemini", "ollama"), default=None,
+                        help="Proveedor LLM prioritario para --triaje-llm (con failover automático)")
     parser.add_argument("--llm-modelo", default=None,
-                        help="Modelo LLM para --triaje-llm (ej. gpt-4o-mini, gemini-2.5-flash)")
+                        help="Modelo LLM para --triaje-llm (ej. gpt-4o-mini, gemini-2.5-flash, qwen2.5:7b)")
+    parser.add_argument("--llm-max-tokens", type=int, default=0,
+                        help="Presupuesto máximo estimado de tokens para --triaje-llm (0 = sin tope)")
     parser.add_argument("--aplicar-triaje", default=None,
                         help="Aplica un archivo JSONL/JSON de veredictos LLM offline")
     parser.add_argument("--comparar", default=None,
@@ -120,10 +122,18 @@ def principal() -> int:
 
     if args.triaje_llm:
         try:
-            hallazgos, n_ap = triar_con_llm(
+            hallazgos, n_ap, stats_llm = triar_con_llm_detallado(
                 hallazgos, proveedor=args.llm_proveedor, modelo=args.llm_modelo,
+                max_tokens=args.llm_max_tokens,
             )
-            print(f"Triaje LLM embebido completado ({n_ap} hallazgos clasificados)")
+            provs = ", ".join(stats_llm.proveedores_usados) or "ninguno"
+            extra = f", {stats_llm.lotes_omitidos_presupuesto} lotes omitidos por presupuesto" if stats_llm.lotes_omitidos_presupuesto else ""
+            print(
+                f"Triaje LLM completado ({n_ap} hallazgos · ~{stats_llm.tokens_estimados} tokens · "
+                f"proveedores: {provs}{extra})"
+            )
+            if stats_llm.fallbacks:
+                print(f"  [failover LLM] se activó respaldo tras: {len(stats_llm.fallbacks)} error(es)")
         except RuntimeError as exc:
             print(f"[error] {exc}")
             return 1
