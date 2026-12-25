@@ -515,6 +515,30 @@ class TestCbomScanner(unittest.TestCase):
         self.assertIn("<svg", html)
         self.assertIn("```mermaid", md)
 
+    def test_remediation_patch_generator(self):
+        from cbom_scanner.remediate import generar_parches, renderizar_parches_md
+
+        hallazgos = evaluar([
+            Hallazgo(fuente=Fuente.CODIGO, archivo="app/u.py", linea=5,
+                     nombre="MD5 (hashlib)", familia="md5", snippet="h = hashlib.md5(b'x')"),
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="nginx.conf", linea=6,
+                     nombre="Protocolo TLS 1.0 (nginx)", familia="protocolo_tls",
+                     detalles={"version": "1.0"}, snippet="ssl_protocols TLSv1.0 TLSv1.1;"),
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="docker-compose.yml", linea=4,
+                     nombre="Montaje de docker.sock", familia="exposicion_critica",
+                     detalles={"vector": "docker.sock"}, snippet="- /var/run/docker.sock:/var/run/docker.sock"),
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="infra/main.tf", linea=8,
+                     nombre="Almacenamiento sin cifrado", familia="sin_cifrar",
+                     snippet="storage_encrypted = false"),
+        ])
+        parches = generar_parches(hallazgos)
+        self.assertEqual(len(parches), 4)
+        md = renderizar_parches_md(parches, "DemoParches")
+        self.assertIn("```diff", md)
+        self.assertIn("hashlib.sha256", md)
+        self.assertIn("X25519MLKEM768", md)
+        self.assertIn("storage_encrypted = true", md)
+
 
 if __name__ == "__main__":
     unittest.main()

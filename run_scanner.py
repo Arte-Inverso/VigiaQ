@@ -29,6 +29,7 @@ from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
 from cbom_scanner.diff import comparar_con_anterior, evaluar_puerta_ci
 from cbom_scanner.graph import construir_grafo
+from cbom_scanner.remediate import generar_parches, renderizar_parches_md
 from cbom_scanner.report import generar_informe
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
 from cbom_scanner.triage import (
@@ -72,6 +73,8 @@ def principal() -> int:
                         help="Modo CI: devuelve código 2 si hay hallazgos en/sobre --fallar-en")
     parser.add_argument("--fallar-en", default=None, choices=("CRITICO", "ALTO", "MEDIO", "BAJO"),
                         help="Umbral de severidad para fallar en modo CI (implica --ci; defecto: CRITICO)")
+    parser.add_argument("--sugerir-parche", action="store_true",
+                        help="Genera parches_sugeridos.md con bloques diff de auto-remediación")
     parser.add_argument("--sin-html", action="store_true",
                         help="No genera el informe HTML (solo JSON y Markdown)")
     args = parser.parse_args()
@@ -172,6 +175,12 @@ def principal() -> int:
     if args.prompt_llm:
         n = exportar_prompt_llm(hallazgos, salida / "triage_llm.jsonl")
         print(f"Prompt LLM exportado ({n} hallazgos): {salida / 'triage_llm.jsonl'}")
+    if args.sugerir_parche:
+        parches = generar_parches(hallazgos)
+        (salida / "parches_sugeridos.md").write_text(
+            renderizar_parches_md(parches, nombre), encoding="utf-8",
+        )
+        print(f"Parches de remediación generados ({len(parches)}): {salida / 'parches_sugeridos.md'}")
 
     conteo: dict[str, int] = {}
     for h in hallazgos:
@@ -191,6 +200,8 @@ def principal() -> int:
     archivos = "bom.json, grafo_cbom.json, informe_cbom.md" + ("" if args.sin_html else ", informe_cbom.html")
     if delta is not None:
         archivos += ", delta_cbom.json"
+    if args.sugerir_parche:
+        archivos += ", parches_sugeridos.md"
     print(f"\nSalida en {salida}: {archivos}")
 
     if args.ci or args.fallar_en:

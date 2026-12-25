@@ -1,4 +1,4 @@
-# VigiaQ v0.2 — Escáner CBOM Post-Cuántico
+# VigiaQ v0.3 — Escáner CBOM Post-Cuántico y Defensa a Velocidad de Máquina
 
 Inventario criptográfico con riesgo cuántico para repositorios de software.
 Descubre los activos criptográficos de un proyecto (certificados, llaves,
@@ -12,6 +12,8 @@ a la computación cuántica y genera:
 | `informe_cbom.md` | El mismo informe en Markdown para el repositorio |
 | `triage_llm.jsonl` | (opcional) hallazgos listos para clasificar con un LLM |
 | `delta_cbom.json` | (opcional) evolución respecto a un `bom.json` anterior |
+| `grafo_cbom.json` | Grafo de correlación Código ↔ SBOM ↔ Infra ↔ TLS en vivo |
+| `parches_sugeridos.md` | (opcional `--sugerir-parche`) bloques `diff` de auto-remediación |
 
 Es el primer producto del plan de cripto-agilidad post-cuántica: el paso 1 de
 toda migración es saber **qué** criptografía tiene la organización, y eso es
@@ -133,11 +135,14 @@ la acción sería migrar esa generación a ML-DSA (FIPS 204) vía liboqs.
 - **Enlace CBOM ↔ SBOM** (`--sbom`): vincula dependencias criptográficas con `bom-ref`/`purl` y referencia externa CycloneDX 1.6.
 - Soporte para llaves privadas **PKCS#8 DER (`.p8`)** y suite de pruebas automatizadas (`tests/`).
 
-## Próximos pasos (v0.3)
+## Novedades en v0.3 (Defensa a Velocidad de Máquina)
 
-- Escaneo de imágenes de contenedor integrando CBOMkit-theia y Trivy.
-- AST completo vía Tree-sitter para JS/TS, Go y Java.
-- Análisis de proveedores de nube vía API (AWS KMS/ACM, GCP KMS, Azure Key Vault).
+- **Detector de secretos con enmascaramiento estricto** (`secrets.py`): AWS, GitHub, OpenAI/Anthropic/Stripe, Gemini, webhooks Slack/Discord y URIs de BD sin filtrar jamás el secreto crudo.
+- **Detector de exposición Docker/SSH** (`exposure.py`): `docker.sock`, `privileged: true`, puertos internos en `0.0.0.0`, `Dockerfile` como `root`, `PermitRootLogin` y `PasswordAuthentication`.
+- **Pool Multi-LLM con failover automático y presupuesto de tokens** (`llmpool.py`): cadena `Gemini → OpenAI → Ollama local` y flag `--llm-max-tokens`.
+- **Grafo de activos criptográficos** (`graph.py`): `grafo_cbom.json` + diagrama **SVG autocontenido** en HTML y **Mermaid** en Markdown.
+- **Auto-remediación (`--sugerir-parche`)** (`remediate.py`): genera `parches_sugeridos.md` con bloques `diff` listos para Pull Request.
+- **Interfaz Web + API segura en Docker** (`web_app.py`): `scrypt` + cookie firmada `HMAC-SHA256`, `Bearer` token, rate limiting `429` e inspección **TLS en vivo (`--url`)** con detección de `X25519MLKEM768` (IETF RFC 10024).
 
 ## Limitaciones conocidas de la v0.1
 

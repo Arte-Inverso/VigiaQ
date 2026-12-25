@@ -41,12 +41,13 @@ from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
 from cbom_scanner.graph import construir_grafo
+from cbom_scanner.remediate import generar_parches, renderizar_parches_md
 from cbom_scanner.report import generar_informe
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
 from cbom_scanner.triage import triar
 
 MAX_ZIP_BYTES = 50 * 1024 * 1024  # 50 MB
-ARCHIVOS_PERMITIDOS = {"bom.json", "grafo_cbom.json", "informe_cbom.html", "informe_cbom.md"}
+ARCHIVOS_PERMITIDOS = {"bom.json", "grafo_cbom.json", "informe_cbom.html", "informe_cbom.md", "parches_sugeridos.md"}
 RE_SCAN_ID = re.compile(r"^[a-f0-9]{12}$")
 RE_GIT_URL = re.compile(r"^https://[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+(?:\.git)?$")
 
@@ -231,9 +232,11 @@ def _ejecutar_pipeline(hallazgos_brutos, nombre_proyecto: str, objetivo: str, di
 
     bom_json = generar_cbom(hallazgos, nombre_proyecto, objetivo)
     grafo = construir_grafo(hallazgos, nombre_proyecto)
+    parches = generar_parches(hallazgos)
     html, md = generar_informe(hallazgos, nombre_proyecto, objetivo)
     (salida / "bom.json").write_text(bom_json, encoding="utf-8")
     (salida / "grafo_cbom.json").write_text(json.dumps(grafo, ensure_ascii=False, indent=2), encoding="utf-8")
+    (salida / "parches_sugeridos.md").write_text(renderizar_parches_md(parches, nombre_proyecto), encoding="utf-8")
     (salida / "informe_cbom.html").write_text(html, encoding="utf-8")
     (salida / "informe_cbom.md").write_text(md, encoding="utf-8")
 
@@ -253,6 +256,7 @@ def _ejecutar_pipeline(hallazgos_brutos, nombre_proyecto: str, objetivo: str, di
             "html": f"/descargas/{scan_id}/informe_cbom.html",
             "json": f"/descargas/{scan_id}/bom.json",
             "grafo": f"/descargas/{scan_id}/grafo_cbom.json",
+            "parches": f"/descargas/{scan_id}/parches_sugeridos.md",
             "md": f"/descargas/{scan_id}/informe_cbom.md",
         },
     }
@@ -357,6 +361,7 @@ function mostrarResultado(data) {{
     `<a href="${{data.descargas.html}}" target="_blank">Abrir Informe HTML</a>` +
     `<a href="${{data.descargas.json}}" download="bom.json">Descargar CBOM (CycloneDX 1.6)</a>` +
     `<a href="${{data.descargas.grafo}}" download="grafo_cbom.json">Descargar Grafo JSON</a>` +
+    `<a href="${{data.descargas.parches}}" download="parches_sugeridos.md">Parches Sugeridos</a>` +
     `<a href="${{data.descargas.md}}" download="informe_cbom.md">Descargar Markdown</a>`;
   document.getElementById('res-iframe').src = data.descargas.html;
 }}
