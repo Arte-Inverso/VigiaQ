@@ -556,6 +556,66 @@ class TestCbomScanner(unittest.TestCase):
         self.assertIn("X25519MLKEM768", md)
         self.assertIn("storage_encrypted = true", md)
 
+    def test_custom_yaml_rules_and_sarif_ingestion(self):
+        from cbom_scanner.detectors.custom_rules import detectar_con_reglas
+        from cbom_scanner.sarif_ingest import cargar_sarif
+
+        reglas = ROOT / "rules" / "reglas_ejemplo.yaml"
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "auth.py").write_text('jwt_secret = "miClaveCorta1"\n', encoding="utf-8")
+            (Path(tmp) / "Cipher.java").write_text('Cipher.getInstance("RSA/ECB/OAEPWithSHA-1");\n', encoding="utf-8")
+            hallazgos = evaluar(detectar_con_reglas(Path(tmp), reglas))
+            self.assertEqual(len(hallazgos), 2)
+            self.assertTrue(all(h.riesgo == "CRITICO" for h in hallazgos))
+
+            sarif_path = Path(tmp) / "trivy.sarif"
+            sarif_path.write_text(json.dumps({
+                "version": "2.1.0",
+                "runs": [{
+                    "tool": {"driver": {"name": "Trivy"}},
+                    "results": [{
+                        "ruleId": "AWS-SECRET-KEY",
+                        "level": "error",
+                        "message": {"text": "AWS secret detected in config"},
+                        "locations": [{
+                            "physicalLocation": {
+                                "artifactLocation": {"uri": "infra/vars.tf"},
+                                "region": {"startLine": 12},
+                            }
+                        }],
+                    }],
+                }],
+            }), encoding="utf-8")
+            hs = evaluar(cargar_sarif(sarif_path))
+            self.assertEqual(len(hs), 1)
+            self.assertEqual(hs[0].riesgo, "CRITICO")
+            self.assertEqual(hs[0].archivo, "infra/vars.tf")
+            self.assertEqual(hs[0].linea, 12)
+            bom = json.loads(generar_cbom(hs, "SarifProj", tmp))
+            self.assertEqual(bom["specVersion"], "1.6")
+
+    def test_mcp_server_jsonrpc_flow(self):
+        import mcp_server
+
+        r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.0")
+
+        r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        nombres = [t["name"] for t in r_list["result"]["tools"]]
+        self.assertEqual(len(nombres), 4)
+        self.assertIn("vigiaq_scan_repo", nombres)
+        self.assertIn("vigiaq_scan_live_tls", nombres)
+
+        r_call = mcp_server.procesar_mensaje({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "vigiaq_scan_repo", "arguments": {"ruta": str(ROOT / "ejemplo_proyecto")}},
+        })
+        self.assertFalse(r_call["result"]["isError"])
+        payload = json.loads(r_call["result"]["content"][0]["text"])
+        self.assertEqual(payload["total"], 30)
+        self.assertEqual(payload["por_nivel"]["CRITICO"], 5)
+
 
 if __name__ == "__main__":
     unittest.main()

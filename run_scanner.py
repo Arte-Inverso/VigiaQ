@@ -26,12 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cbom_scanner import NOMBRE_PRODUCTO, __version__
 from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
+from cbom_scanner.detectors.custom_rules import detectar_con_reglas
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
 from cbom_scanner.diff import comparar_con_anterior, evaluar_puerta_ci
 from cbom_scanner.graph import construir_grafo
 from cbom_scanner.remediate import generar_parches, renderizar_parches_md
 from cbom_scanner.report import generar_informe
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
+from cbom_scanner.sarif_ingest import cargar_sarif
 from cbom_scanner.triage import (
     aplicar_veredictos_llm, cargar_veredictos_jsonl,
     exportar_prompt_llm, triar, triar_con_llm_detallado,
@@ -69,6 +71,10 @@ def principal() -> int:
                         help="Ruta a un bom.json anterior para calcular delta de migración")
     parser.add_argument("--sbom", default=None,
                         help="Ruta a un SBOM CycloneDX JSON para enlazar dependencias")
+    parser.add_argument("--reglas", default=None,
+                        help="Ruta a archivo YAML/JSON de reglas declarativas personalizadas")
+    parser.add_argument("--sarif", default=None,
+                        help="Ruta a archivo SARIF 2.1.0 externo (Trivy/Semgrep/CodeQL/Nuclei) para ingesta unificada")
     parser.add_argument("--ci", action="store_true",
                         help="Modo CI: devuelve código 2 si hay hallazgos en/sobre --fallar-en")
     parser.add_argument("--fallar-en", default=None, choices=("CRITICO", "ALTO", "MEDIO", "BAJO"),
@@ -79,8 +85,8 @@ def principal() -> int:
                         help="No genera el informe HTML (solo JSON y Markdown)")
     args = parser.parse_args()
 
-    if not args.ruta and not args.url:
-        print("[error] debe indicar una ruta de repositorio o --url https://dominio.com")
+    if not args.ruta and not args.url and not args.sarif:
+        print("[error] debe indicar una ruta de repositorio, --url https://dominio.com o --sarif archivo.sarif")
         return 1
 
     salida = Path(args.salida) if args.salida else Path.cwd() / "cbom_out"
@@ -99,8 +105,26 @@ def principal() -> int:
         print(f"Escaneando repositorio: {raiz}")
         excluidos = {x.strip() for x in args.excluir.split(",") if x.strip()}
         hallazgos.extend(escanear(raiz, excluidos))
+        if args.reglas:
+            ruta_reg = Path(args.reglas).resolve()
+            if not ruta_reg.exists():
+                print(f"[error] archivo de reglas no existe: {ruta_reg}")
+                return 1
+            extra_reg = detectar_con_reglas(raiz, ruta_reg, excluidos)
+            print(f"Reglas personalizadas ({ruta_reg.name}): {len(extra_reg)} hallazgos")
+            hallazgos.extend(extra_reg)
     else:
-        nombre = args.proyecto or args.url
+        nombre = args.proyecto or args.url or Path(args.sarif).stem
+
+    if args.sarif:
+        ruta_sarif = Path(args.sarif).resolve()
+        if not ruta_sarif.exists():
+            print(f"[error] archivo SARIF no existe: {ruta_sarif}")
+            return 1
+        hallazgos_sarif = cargar_sarif(ruta_sarif)
+        print(f"Ingesta SARIF ({ruta_sarif.name}): {len(hallazgos_sarif)} hallazgos")
+        hallazgos.extend(hallazgos_sarif)
+        objetivo_label = f"{objetivo_label} + {ruta_sarif.name}" if objetivo_label else str(ruta_sarif)
 
     if args.url:
         print(f"Inspeccionando TLS en vivo: {args.url}")

@@ -13,7 +13,8 @@ COPY requisitos.txt ./
 RUN pip install --no-cache-dir -r requisitos.txt
 
 COPY cbom_scanner ./cbom_scanner
-COPY run_scanner.py web_app.py README.md ./
+COPY rules ./rules
+COPY run_scanner.py web_app.py mcp_server.py README.md ./
 
 RUN useradd -m -u 1000 vigiaq \
     && mkdir -p /app/escaneos \

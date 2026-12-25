@@ -1,0 +1,17 @@
+# Reglas declarativas de ejemplo para VigiaQ v0.4 (--reglas rules/reglas_ejemplo.yaml)
+reglas:
+  - id: legacy-jwt-hs256-weak-secret
+    nombre: "JWT con secreto corto hardcodeado (regla personalizada)"
+    regex: 'jwt_secret\s*=\s*["''][A-Za-z0-9]{1,15}["'']'
+    familia: secreto_expuesto
+    proposito: firma
+    extensiones: [.py, .js, .ts, .env, .yml]
+    confianza: 0.90
+
+  - id: custom-rsa-oaep-sha1
+    nombre: "RSA-OAEP con SHA-1 (regla personalizada)"
+    regex: 'RSA/ECB/OAEPWithSHA-1'
+    familia: sha1
+    proposito: cifrado
+    extensiones: [.java, .kt]
+    confianza: 0.95

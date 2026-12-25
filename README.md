@@ -1,4 +1,6 @@
-# VigiaQ v0.3 — Escáner CBOM Post-Cuántico y Defensa a Velocidad de Máquina
+# VigiaQ v0.4 — Escáner CBOM Post-Cuántico, MCP Defensivo y Defensa a Velocidad de Máquina
+
+> **Posición 100% defensiva:** VigiaQ es una herramienta estrictamente **defensiva** de visibilidad criptográfica (CBOM CycloneDX 1.6), higiene de secretos/exposición y remediación preventiva. No incluye, enlaza ni distribuye herramientas ofensivas ni exploits.
 
 Inventario criptográfico con riesgo cuántico para repositorios de software.
 Descubre los activos criptográficos de un proyecto (certificados, llaves,
@@ -134,6 +136,25 @@ la acción sería migrar esa generación a ML-DSA (FIPS 204) vía liboqs.
 - **Modo CI** (`--ci` / `--fallar-en`): código de salida `2` en hallazgos o regresiones por encima del umbral.
 - **Enlace CBOM ↔ SBOM** (`--sbom`): vincula dependencias criptográficas con `bom-ref`/`purl` y referencia externa CycloneDX 1.6.
 - Soporte para llaves privadas **PKCS#8 DER (`.p8`)** y suite de pruebas automatizadas (`tests/`).
+
+## Novedades en v0.4 (MCP Defensivo, Reglas YAML e Ingesta SARIF)
+
+- **Servidor MCP nativo (`mcp_server.py`)** sin dependencias extra (JSON-RPC 2.0 sobre `stdio`): expone `vigiaq_scan_repo`, `vigiaq_scan_live_tls`, `vigiaq_suggest_patches` y `vigiaq_import_sarif` para Cursor, Claude Desktop, VS Code y Antigravity.
+- **Reglas declarativas en YAML/JSON (`--reglas rules/reglas_ejemplo.yaml`)**: permite agregar firmas personalizadas sin tocar Python.
+- **Ingesta estándar SARIF 2.1.0 (`--sarif resultados.sarif`)**: unifica hallazgos de Trivy, Semgrep, CodeQL o Nuclei autorizado dentro del informe ejecutivo, el Grafo CBOM y la puerta CI.
+
+### Conectar VigiaQ como servidor MCP (Cursor / Claude / VS Code)
+
+```json
+{
+  "mcpServers": {
+    "vigiaq": {
+      "command": "python",
+      "args": ["/ruta/a/VigiaQ/mcp_server.py"]
+    }
+  }
+}
+```
 
 ## Novedades en v0.3 (Defensa a Velocidad de Máquina)
 
