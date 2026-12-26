@@ -632,7 +632,7 @@ class TestCbomScanner(unittest.TestCase):
 
         r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
-        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.2")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.5.0")
 
         r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [t["name"] for t in r_list["result"]["tools"]]
@@ -648,6 +648,40 @@ class TestCbomScanner(unittest.TestCase):
         payload = json.loads(r_call["result"]["content"][0]["text"])
         self.assertEqual(payload["total"], 30)
         self.assertEqual(payload["por_nivel"]["CRITICO"], 5)
+
+    def test_v05_live_web_toxic_combinations_and_compliance(self):
+        from cbom_scanner.detectors.live_web import analizar_respuesta_http
+        from cbom_scanner.toxic import detectar_combinaciones_toxicas
+
+        headers = {
+            "Server": "nginx/1.24.0",
+            "Set-Cookie": "sid=abc123; Path=/",
+        }
+        html_body = (
+            '<script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>'
+            "<script>localStorage.setItem('cda_token', tok);</script>"
+        )
+        hallazgos = evaluar(analizar_respuesta_http("https://app.ejemplo.com/login.html", headers, html_body))
+        fams = {h.familia for h in hallazgos}
+        self.assertTrue({
+            "web_header_faltante", "web_info_leak", "web_cookie_insegura",
+            "web_cdn_sin_sri", "web_token_localstorage",
+        }.issubset(fams))
+
+        # Cumplimiento normativo etiquetado automáticamente
+        for h in hallazgos:
+            self.assertTrue(h.detalles.get("controles"))
+
+        # Combinación tóxica TOX-WEB-01 (localStorage + sin CSP + CDN sin SRI)
+        toxicas = detectar_combinaciones_toxicas(hallazgos)
+        self.assertTrue(any(t["id"] == "TOX-WEB-01" for t in toxicas))
+
+        bom_str = generar_cbom(hallazgos, "WebAuditTest", "https://app.ejemplo.com")
+        self.assertIn("cbom:controles", bom_str)
+        html_rep, md_rep = generar_informe(hallazgos, "WebAuditTest", "https://app.ejemplo.com")
+        self.assertIn("TOX-WEB-01", html_rep)
+        self.assertIn("TOX-WEB-01", md_rep)
+        self.assertIn("ISO 27001", html_rep)
 
 
 if __name__ == "__main__":

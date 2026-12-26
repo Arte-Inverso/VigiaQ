@@ -56,6 +56,16 @@ FAMILIAS = {
                                nota="Configuración de contenedor o SSH que permite escalamiento a root."),
     "exposicion_red": dict(nombre="Exposición de red/servicio", vulnerable=False,
                            nota="Servicio interno expuesto o configuración permisiva de acceso."),
+    "web_header_faltante": dict(nombre="Cabecera HTTP de seguridad faltante", vulnerable=False,
+                                nota="Debilita la defensa en navegador frente a XSS, clickjacking o downgrade."),
+    "web_cookie_insegura": dict(nombre="Cookie sin banderas de seguridad", vulnerable=False,
+                                nota="Expone cookies de sesión a robo por JS o transmisión insegura."),
+    "web_cdn_sin_sri": dict(nombre="Script CDN sin SRI", vulnerable=False,
+                            nota="Riesgo de cadena de suministro si el CDN externo se compromete."),
+    "web_token_localstorage": dict(nombre="Token en localStorage", vulnerable=False,
+                                   nota="Accesible desde cualquier script JS en caso de XSS."),
+    "web_info_leak": dict(nombre="Fuga de versión HTTP", vulnerable=False,
+                          nota="Facilita reconocimiento rápido por marcos agénticos (Regla 6)."),
 }
 
 # Propósitos de confidencialidad expuestos a HNDL ("harvest now, decrypt later")
@@ -127,6 +137,11 @@ REC = {
                         "Los marcos ofensivos agénticos retienen memoria de cada secreto descubierto.",
     "exposicion_critica": "Eliminar de inmediato (quitar docker.sock / privileged: true o desactivar PermitRootLogin en SSH) para cerrar vías de escalamiento a root.",
     "exposicion_red": "Restringir el puerto a 127.0.0.1 o red privada, usar usuario no-root en Dockerfile y exigir autenticación por llave (sin contraseña) en SSH.",
+    "web_header_faltante": "Activar la cabecera HTTP de seguridad en el reverse proxy (Nginx/Caddy) o en Cloudflare (HSTS / CSP / X-Frame-Options / nosniff).",
+    "web_cookie_insegura": "Emitir cookies de sesión con HttpOnly; Secure; SameSite=Strict.",
+    "web_cdn_sin_sri": "Fijar versión exacta del script externo con atributo integrity=\"sha384-...\" crossorigin=\"anonymous\" o servirlo localmente.",
+    "web_token_localstorage": "Migrar el token de sesión de localStorage a cookie HttpOnly; Secure; SameSite=Strict y aplicar Content-Security-Policy.",
+    "web_info_leak": "Ocultar versiones exactas de software en cabeceras Server y X-Powered-By (server_tokens off en nginx).",
 }
 
 
@@ -233,6 +248,16 @@ def clasificar(h: Hallazgo) -> Hallazgo:
     elif fam == "exposicion_red":
         nivel = "MEDIO" if props.get("user") else "ALTO"
         rec = REC["exposicion_red"]
+    elif fam == "web_header_faltante":
+        hdr = str(props.get("header") or "")
+        nivel = "MEDIO" if hdr in ("Strict-Transport-Security", "Content-Security-Policy") else "BAJO"
+        rec = REC["web_header_faltante"]
+    elif fam in ("web_cookie_insegura", "web_token_localstorage"):
+        nivel, rec = "ALTO", REC[fam]
+    elif fam == "web_cdn_sin_sri":
+        nivel, rec = "MEDIO", REC["web_cdn_sin_sri"]
+    elif fam == "web_info_leak":
+        nivel, rec = "BAJO", REC["web_info_leak"]
 
     # HNDL: asimétricos en intercambio/firma protegen datos que se leen hoy en secreto
     if FAMILIAS.get(fam, {}).get("vulnerable") and h.proposito in PROPOSITOS_EXPUESTOS:
@@ -269,7 +294,10 @@ def es_post_cuantico(h: Hallazgo) -> bool:
 
 
 def evaluar(hallazgos: list[Hallazgo]) -> list[Hallazgo]:
-    """Clasifica todos los hallazgos y los devuelve ordenados por prioridad."""
+    """Clasifica todos los hallazgos, añade controles de cumplimiento y ordena por prioridad."""
+    from .compliance import etiquetar_cumplimiento
+
     resultado = [clasificar(h) for h in hallazgos]
+    etiquetar_cumplimiento(resultado)
     resultado.sort(key=lambda h: (-h.puntaje, h.archivo, h.linea))
     return resultado

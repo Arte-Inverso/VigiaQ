@@ -39,6 +39,9 @@ PRIMITIVAS: dict[str, CryptoPrimitive] = {
     "jwt": CryptoPrimitive.UNKNOWN, "keystore": CryptoPrimitive.UNKNOWN,
     "sin_cifrar": CryptoPrimitive.UNKNOWN, "secreto_expuesto": CryptoPrimitive.UNKNOWN,
     "exposicion_critica": CryptoPrimitive.UNKNOWN, "exposicion_red": CryptoPrimitive.UNKNOWN,
+    "web_header_faltante": CryptoPrimitive.UNKNOWN, "web_cookie_insegura": CryptoPrimitive.UNKNOWN,
+    "web_cdn_sin_sri": CryptoPrimitive.UNKNOWN, "web_token_localstorage": CryptoPrimitive.UNKNOWN,
+    "web_info_leak": CryptoPrimitive.UNKNOWN,
 }
 
 FUNCIONES: dict[Proposito, list[CryptoFunction]] = {
@@ -69,6 +72,8 @@ def _props(h: Hallazgo, sbom_match: dict | None = None) -> list[Property]:
     ]
     if h.es_criptografia_real is not None:
         pares.append(("cbom:es_criptografia_real", "true" if h.es_criptografia_real else "false"))
+    if h.detalles.get("controles"):
+        pares.append(("cbom:controles", "; ".join(str(c) for c in h.detalles["controles"])[:300]))
     if h.nota_llm:
         pares.append(("cbom:nota_llm", h.nota_llm[:300]))
     if sbom_match:

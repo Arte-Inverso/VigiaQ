@@ -10,6 +10,7 @@ from .diff import ResultadoDelta
 from .graph import construir_grafo, renderizar_mermaid, renderizar_svg
 from .models import Hallazgo
 from .risk_engine import es_post_cuantico
+from .toxic import detectar_combinaciones_toxicas
 
 ETIQUETAS = {
     "CRITICO": "Crítico", "ALTO": "Alto", "MEDIO": "Medio",
@@ -36,6 +37,14 @@ def _por_nivel(hallazgos: list[Hallazgo]) -> dict[str, list[Hallazgo]]:
     for h in hallazgos:
         d.setdefault(h.riesgo, []).append(h)
     return d
+
+
+def _fmt_controles_html(h: Hallazgo) -> str:
+    controles = h.detalles.get("controles") or []
+    if not controles:
+        return ""
+    etiquetas = " ".join(f"[{c}]" for c in controles)
+    return f"<br><small><em>Controles:</em> {escape(etiquetas)}</small>"
 
 
 def _acciones_prioritarias(hallazgos: list[Hallazgo], n: int = 5) -> list[str]:
@@ -99,6 +108,21 @@ def generar_informe(
             "- **Capacidades v0.3:** delta de migración, modo CI, enlace CBOM↔SBOM y triaje LLM.",
             "- **Limitaciones actuales:** no cubre imágenes de contenedor, análisis dinámico interno, cifrado de bases de datos ni APIs directas de nube.",
         ]
+    toxicas = detectar_combinaciones_toxicas(hallazgos)
+    toxicas_html = ""
+    if toxicas:
+        tox_items = "".join(
+            f"<li><span class='badge' style='background:{COLORES[t['severidad']]}'>{ETIQUETAS[t['severidad']]}</span> "
+            f"<strong>{escape(t['id'])} — {escape(t['titulo'])}</strong>"
+            f"<br><small>{escape(t['descripcion'])}<br><em>Acción:</em> {escape(t['accion'])}</small></li>"
+            for t in toxicas
+        )
+        toxicas_html = (
+            f"<h2>Combinaciones tóxicas detectadas ({len(toxicas)})</h2>"
+            f"<div class='envoltura-tabla' style='padding:.9rem 1.1rem;border-left:4px solid {COLORES['CRITICO']};'>"
+            f"<ul style='margin:0;'>{tox_items}</ul></div>"
+        )
+
     grafo = construir_grafo(hallazgos, nombre_proyecto)
     grafo_svg = renderizar_svg(grafo)
     grafo_html = (
@@ -139,6 +163,7 @@ def generar_informe(
             f"<li><strong>{escape(h.nombre)}</strong> — <code>{escape(h.ubicacion)}</code>"
             f"{' <span class=\"hndl\">[HNDL]</span>' if h.hndl else ''}"
             f"<br><small>{escape(h.recomendacion)}</small>"
+            f"{_fmt_controles_html(h)}"
             f"{f'<br><small><em>Triaje LLM:</em> {escape(h.nota_llm)}</small>' if h.nota_llm else ''}</li>"
             for h in grupo[:30]
         )
@@ -224,6 +249,7 @@ footer {{ margin-top: 3rem; border-top: 1px solid var(--linea); padding-top: 1re
 <p class="meta">Inventario criptográfico y exposición cuántica · {escape(ruta_escaneada)} ·
 generado {fecha_iso} · {NOMBRE_PRODUCTO} v{__version__} (CycloneDX 1.6)</p>
 <div class="tarjetas">{tarjetas}</div>
+{toxicas_html}
 {delta_html}
 {grafo_html}
 {acciones_html}
@@ -256,7 +282,14 @@ salida máquina-legible: <code>bom.json</code> (CycloneDX 1.6)</footer>
     for nivel in ORDEN_NIVELES:
         if conteo.get(nivel):
             md.append(f"| {ETIQUETAS[nivel]} | {conteo[nivel]} |")
-    md += ["", f"**Expuestos a HNDL:** {hndl} · **Post-cuánticos detectados:** {pqc}", ""]
+    md += ["", f"**Expuestos a HNDL:** {hndl} · **Post-cuánticos detectados:** {pqc} · **Combinaciones tóxicas:** {len(toxicas)}", ""]
+    if toxicas:
+        md += [f"## Combinaciones tóxicas detectadas ({len(toxicas)})", ""]
+        for t in toxicas:
+            md.append(f"- **[{ETIQUETAS[t['severidad']]}] {t['id']} — {t['titulo']}**")
+            md.append(f"  - {t['descripcion']}")
+            md.append(f"  - *Acción:* {t['accion']}")
+        md.append("")
     if delta is not None:
         md += [
             "## Evolución respecto al escaneo anterior (delta)",

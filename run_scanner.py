@@ -28,6 +28,7 @@ from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.custom_rules import detectar_con_reglas
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
+from cbom_scanner.detectors.live_web import escanear_web_pasivo
 from cbom_scanner.diff import comparar_con_anterior, evaluar_puerta_ci
 from cbom_scanner.graph import construir_grafo
 from cbom_scanner.remediate import generar_parches, renderizar_parches_md
@@ -127,9 +128,10 @@ def principal() -> int:
         objetivo_label = f"{objetivo_label} + {ruta_sarif.name}" if objetivo_label else str(ruta_sarif)
 
     if args.url:
-        print(f"Inspeccionando TLS en vivo: {args.url}")
+        print(f"Inspeccionando TLS + Web pasivo en vivo: {args.url}")
         try:
             hallazgos.extend(escanear_tls_en_vivo(args.url))
+            hallazgos.extend(escanear_web_pasivo(args.url))
         except Exception as exc:  # noqa: BLE001
             print(f"[error] no se pudo conectar a {args.url}: {exc}")
             return 1

@@ -40,6 +40,7 @@ from cbom_scanner import NOMBRE_PRODUCTO, __version__
 from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
+from cbom_scanner.detectors.live_web import escanear_web_pasivo
 from cbom_scanner.graph import construir_grafo
 from cbom_scanner.remediate import generar_parches, renderizar_parches_md
 from cbom_scanner.report import generar_informe
@@ -569,7 +570,7 @@ class VigiaQHandler(BaseHTTPRequestHandler):
                 if not url:
                     raise ValueError("Debe proporcionar un dominio o URL HTTPS.")
                 proyecto = (datos.get("proyecto") or url).strip()
-                hallazgos = escanear_tls_en_vivo(url)
+                hallazgos = escanear_tls_en_vivo(url) + escanear_web_pasivo(url)
                 res = _ejecutar_pipeline(hallazgos, proyecto, url, self.dir_escaneos)
                 self._enviar_json(res)
                 return

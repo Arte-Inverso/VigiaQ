@@ -29,10 +29,12 @@ from cbom_scanner.cbom_serializer import generar_cbom
 from cbom_scanner.detectors import escanear
 from cbom_scanner.detectors.custom_rules import detectar_con_reglas
 from cbom_scanner.detectors.live_tls import escanear_tls_en_vivo
+from cbom_scanner.detectors.live_web import escanear_web_pasivo
 from cbom_scanner.graph import construir_grafo
 from cbom_scanner.remediate import generar_parches, renderizar_parches_md
 from cbom_scanner.risk_engine import es_post_cuantico, evaluar
 from cbom_scanner.sarif_ingest import cargar_sarif
+from cbom_scanner.toxic import detectar_combinaciones_toxicas
 from cbom_scanner.triage import triar
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -111,6 +113,7 @@ def _resumen_hallazgos(hallazgos, proyecto: str, objetivo: str, incluir_cbom: bo
         "por_nivel": dict(Counter(h.riesgo for h in hallazgos)),
         "hndl": sum(1 for h in hallazgos if h.hndl),
         "post_cuanticos": sum(1 for h in hallazgos if es_post_cuantico(h)),
+        "combinaciones_toxicas": detectar_combinaciones_toxicas(hallazgos),
         "grafo_resumen": grafo["resumen"],
         "top_hallazgos": [
             {
@@ -147,7 +150,7 @@ def ejecutar_herramienta(nombre: str, args: dict) -> dict:
         url = str(args.get("url") or "").strip()
         if not url:
             raise ValueError("Debe indicar una URL o dominio HTTPS.")
-        hallazgos = evaluar(triar(escanear_tls_en_vivo(url)))
+        hallazgos = evaluar(triar(escanear_tls_en_vivo(url) + escanear_web_pasivo(url)))
         return _resumen_hallazgos(hallazgos, url, url, incluir_cbom=False)
 
     if nombre == "vigiaq_suggest_patches":
