@@ -426,23 +426,38 @@ class TestCbomScanner(unittest.TestCase):
                 self.assertNotIn(db_pass, salida)
                 self.assertNotIn(slack_url, salida)
 
-            # Verificar mejoras v0.4.1 (feedback real CDA La Plata):
+            # Verificar mejoras v0.4.2 (AST Python + feedback real CDA La Plata):
             # 1) f-string URI NO debe dar falso positivo
-            # 2) "password": "..." en diccionario SÍ debe detectarse y enmascararse
-            # 3) print(DB_URL) SÍ debe detectarse como fuga en logs
+            # 2) secrets.token_hex(32) y os.getenv("JWT_SECRET") sin fallback NO deben dar falso positivo
+            # 3) os.getenv("JWT_SECRET", "clave_fija_en_fallback") SÍ debe disparar CRÍTICO
+            # 4) print("Conectándose a DB_URL...") (texto plano) NO debe dar falso positivo
+            # 5) print(f"Conectando a {DB_URL}") y print(DB_URL) SÍ deben disparar fuga en logs
             py_code = (
+                'import os, secrets\n'
                 'url = f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@db:5432/app"\n'
+                'self.JWT_SECRET = secrets.token_hex(32)\n'
+                'JWT_SECRET = os.getenv("JWT_SECRET")\n'
+                'API_SECRET = os.getenv("API_SECRET", "ClaveFallbackReal99")\n'
                 'users = [{"user": "admin", "password": "MiClaveLiteral2026"}]\n'
-                'print(DB_URL)\n'
+                'print("Conectándose a la base de datos configurada en DB_URL...")\n'
+                'print(f"Conectando a {DB_URL}")\n'
             )
             (Path(tmp) / "seed.py").write_text(py_code, encoding="utf-8")
             h_py = evaluar(triar(escanear(Path(tmp) / "seed.py")))
             nombres_py = [h.nombre for h in h_py]
             self.assertFalse(any("URI de conexión" in n for n in nombres_py))
+            # Solo 1 secreto en config (API_SECRET con fallback literal), NO token_hex ni os.getenv sin fallback
+            cfg_secs = [h for h in h_py if "texto plano en configuración" in h.nombre]
+            self.assertEqual(len(cfg_secs), 1)
+            self.assertEqual(cfg_secs[0].detalles.get("variable"), "API_SECRET")
             self.assertTrue(any("diccionario/objeto" in n for n in nombres_py))
-            self.assertTrue(any("fuga de credencial en logs" in n for n in nombres_py))
+            # Solo 1 fuga en logs (el f-string), NO el print de texto estático
+            log_hits = [h for h in h_py if "fuga de credencial en logs" in h.nombre]
+            self.assertEqual(len(log_hits), 1)
+            self.assertEqual(log_hits[0].linea, 8)
             for h in h_py:
                 self.assertNotIn("MiClaveLiteral2026", h.snippet)
+                self.assertNotIn("ClaveFallbackReal99", h.snippet)
 
     def test_exposure_detector_docker_and_sshd(self):
         compose = (
@@ -617,7 +632,7 @@ class TestCbomScanner(unittest.TestCase):
 
         r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
-        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.1")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.2")
 
         r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [t["name"] for t in r_list["result"]["tools"]]
