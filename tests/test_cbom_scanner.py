@@ -426,6 +426,24 @@ class TestCbomScanner(unittest.TestCase):
                 self.assertNotIn(db_pass, salida)
                 self.assertNotIn(slack_url, salida)
 
+            # Verificar mejoras v0.4.1 (feedback real CDA La Plata):
+            # 1) f-string URI NO debe dar falso positivo
+            # 2) "password": "..." en diccionario SÍ debe detectarse y enmascararse
+            # 3) print(DB_URL) SÍ debe detectarse como fuga en logs
+            py_code = (
+                'url = f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@db:5432/app"\n'
+                'users = [{"user": "admin", "password": "MiClaveLiteral2026"}]\n'
+                'print(DB_URL)\n'
+            )
+            (Path(tmp) / "seed.py").write_text(py_code, encoding="utf-8")
+            h_py = evaluar(triar(escanear(Path(tmp) / "seed.py")))
+            nombres_py = [h.nombre for h in h_py]
+            self.assertFalse(any("URI de conexión" in n for n in nombres_py))
+            self.assertTrue(any("diccionario/objeto" in n for n in nombres_py))
+            self.assertTrue(any("fuga de credencial en logs" in n for n in nombres_py))
+            for h in h_py:
+                self.assertNotIn("MiClaveLiteral2026", h.snippet)
+
     def test_exposure_detector_docker_and_sshd(self):
         compose = (
             "services:\n"
@@ -599,7 +617,7 @@ class TestCbomScanner(unittest.TestCase):
 
         r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
-        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.0")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.4.1")
 
         r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [t["name"] for t in r_list["result"]["tools"]]

@@ -34,7 +34,10 @@ def _enmascarar(valor: str) -> str:
 
 def _es_placeholder(valor: str) -> bool:
     bajo = valor.strip().lower()
-    if len(bajo) < 8:
+    if len(bajo) < 6:
+        return True
+    # Filtrar interpolaciones dinámicas (f-strings Python `{self.PASS}`, `${VAR}`, `{{var}}`)
+    if ("{" in bajo and "}" in bajo) or bajo.startswith("$"):
         return True
     return any(p in bajo for p in PLACEHOLDERS)
 
@@ -90,6 +93,19 @@ PATRONES_SECRETOS = (
         1,
         0.85,
     ),
+    (
+        re.compile(
+            r"""(?i)["'](?:password|passwd|clave|pwd)["']\s*:\s*["']([^"'\n\r]{6,})["']"""
+        ),
+        "Contraseña literal en diccionario/objeto (código fuente)",
+        1,
+        0.88,
+    ),
+)
+
+RE_LOG_SECRETO = re.compile(
+    r"\b(?:print|console\.log|logger\.\w+|logging\.\w+)\s*\([^)]*\b"
+    r"(DB_URL|DATABASE_URL|POSTGRES_PASSWORD|DB_PASSWORD|JWT_SECRET|SECRET_KEY|API_KEY|API_SECRET)\b"
 )
 
 
@@ -127,4 +143,17 @@ def detectar(raiz: Path, excluidos: set[str] | None = None) -> list[Hallazgo]:
                         snippet=snippet_seguro,
                         confianza=conf,
                     ))
+            m_log = RE_LOG_SECRETO.search(linea)
+            if m_log:
+                out.append(Hallazgo(
+                    fuente=Fuente.CODIGO,
+                    archivo=rel,
+                    linea=linea_no,
+                    nombre=f"Posible fuga de credencial en logs/consola ({m_log.group(1)})",
+                    familia="exposicion_red",
+                    detalles={"variable_log": m_log.group(1)},
+                    proposito=Proposito.DESCONOCIDO,
+                    snippet=limpia[:160],
+                    confianza=0.85,
+                ))
     return out
