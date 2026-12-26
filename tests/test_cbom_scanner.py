@@ -632,7 +632,7 @@ class TestCbomScanner(unittest.TestCase):
 
         r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
-        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.6.0")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.6.1")
 
         r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [t["name"] for t in r_list["result"]["tools"]]

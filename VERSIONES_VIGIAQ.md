@@ -1,4 +1,4 @@
-# Especificación de Versiones — VigiaQ (`v0.1` → `v0.6`)
+# Especificación de Versiones — VigiaQ (`v0.1` → `v0.6.1`)
 
 Documento de referencia que describe qué contiene exactamente cada versión de **VigiaQ**, qué problema resuelve y qué artefactos genera.
 
@@ -14,6 +14,7 @@ Documento de referencia que describe qué contiene exactamente cada versión de 
 | **v0.4** | Ecosistema abierto, MCP y precisión AST | + **Servidor MCP nativo**, **Reglas declarativas YAML**, **Ingesta SARIF 2.1.0**, **AST Python en `secrets.py`** (`v0.4.2`) | + `mcp_server.py`, `rules/*.yaml`, `--sarif`, 0 falsos positivos en `f-strings`/CSPRNG/logs |
 | **v0.5** | Inteligencia CTEM/ASPM y Cumplimiento | + **Auditoría Web/HTTP pasiva (`--url`)**, **Motor de Combinaciones Tóxicas**, **Mapeo automático ISO 27001 / OWASP / NIST / SFC** | + Alertas de rutas compuestas (`TOX-*`) y etiquetas de cumplimiento en `bom.json` y reportes |
 | **v0.6** | Auditoría de Shadow AI | + **Detector Shadow AI (`shadow_ai.py`)** para Ollama/vLLM/Qdrant/Chroma/Milvus/MCP sin TLS + **`TOX-AI-01`** + parches automáticos + **OWASP LLM Top 10 / NIST AI RMF** | + Cobertura completa de infraestructura IA expuesta y BD vectoriales |
+| **v0.6.1** | Higiene pre-publicación | Sin detectores nuevos | Salidas regeneradas sin rutas locales, repo listo para publicar |
 
 ---
 
@@ -67,3 +68,10 @@ Documento de referencia que describe qué contiene exactamente cada versión de 
   - **Detector Shadow AI (`shadow_ai.py`):** identifica puertos expuestos en `0.0.0.0` de **Ollama (`11434`)**, **Qdrant (`6333`/`6334`)**, **Milvus (`19530`)**, imágenes **vLLM / ChromaDB / Weaviate / OpenWebUI**, `OLLAMA_HOST=0.0.0.0`, clientes vectoriales sobre `http://` sin TLS y configuraciones `mcp*.json` remotas sin TLS.
   - **Combinación Tóxica `TOX-AI-01`:** correlaciona infraestructura Shadow AI expuesta con credenciales o falta de TLS.
   - **Auto-remediación y cumplimiento IA:** parches `diff` automáticos en `remediate.py` y mapeo a **OWASP LLM Top 10** y **NIST AI RMF**.
+
+### v0.6.1 — Higiene pre-publicación y trazabilidad
+- **Qué hace:** Paquete de limpieza previo a publicar el repositorio; no añade detectores ni cambia el comportamiento del escaneo.
+- **Cambios:**
+  - Salidas `escaneo_propio/` y `salida_ejemplo/` regeneradas con la herramienta v0.6.1, sin rutas locales del equipo de desarrollo.
+  - `vigiaq_v0.5.0_fixes_auditoria.patch` fuera del tracking de git (patrón `*.patch` en `.gitignore`).
+  - README actualizado a v0.6 con secciones de novedades v0.5 y v0.6.

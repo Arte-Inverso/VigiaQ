@@ -1,4 +1,4 @@
-# VigiaQ v0.4 — Escáner CBOM Post-Cuántico, MCP Defensivo y Defensa a Velocidad de Máquina
+# VigiaQ v0.6 — Escáner CBOM Post-Cuántico, MCP Defensivo y Defensa a Velocidad de Máquina
 
 > **Posición 100% defensiva:** VigiaQ es una herramienta estrictamente **defensiva** de visibilidad criptográfica (CBOM CycloneDX 1.6), higiene de secretos/exposición y remediación preventiva. No incluye, enlaza ni distribuye herramientas ofensivas ni exploits.
 
@@ -175,6 +175,19 @@ la acción sería migrar esa generación a ML-DSA (FIPS 204) vía liboqs.
 - **Grafo de activos criptográficos** (`graph.py`): `grafo_cbom.json` + diagrama **SVG autocontenido** en HTML y **Mermaid** en Markdown.
 - **Auto-remediación (`--sugerir-parche`)** (`remediate.py`): genera `parches_sugeridos.md` con bloques `diff` listos para Pull Request.
 - **Interfaz Web + API segura en Docker** (`web_app.py`): `scrypt` + cookie firmada `HMAC-SHA256`, `Bearer` token, rate limiting `429` e inspección **TLS en vivo (`--url`)** con detección de `X25519MLKEM768` (IETF RFC 10024).
+
+## Novedades en v0.5 (Auditoría Web Pasiva, Combinaciones Tóxicas y Cumplimiento)
+
+- **Auditoría Web/HTTP pasiva (`live_web.py`)**: con una única petición GET revisa HSTS, CSP, X-Frame-Options, `nosniff`, fugas de versión en `Server`/`X-Powered-By`, cookies sin `HttpOnly`/`Secure`/`SameSite`, scripts CDN sin SRI y tokens en `localStorage`.
+- **Motor de Combinaciones Tóxicas (`toxic.py`)**: rutas compuestas `TOX-WEB-01`, `TOX-INFRA-01`, `TOX-PQC-01` y `TOX-CRYPTO-01` destacadas en la portada del informe.
+- **Cumplimiento automático (`compliance.py`)**: cada hallazgo se etiqueta con controles de NIST IR 8547 / FIPS 203–205, IETF RFC 10024, ISO/IEC 27001:2022, OWASP Top 10 y Ley 1581 / SFC (Colombia).
+- **Seguridad de la propia herramienta (auditoría pre-publicación)**: la web se niega a arrancar sin autenticación en hosts públicos (salvo `--permitir-sin-auth`), el compose publica solo en `127.0.0.1`, y el escaneo en vivo se identifica con su propio User-Agent.
+
+## Novedades en v0.6 (Auditoría de Shadow AI)
+
+- **Detector Shadow AI (`shadow_ai.py`)**: puertos en `0.0.0.0` de Ollama (11434), Qdrant (6333/6334) y Milvus (19530), imágenes vLLM/ChromaDB/Weaviate/OpenWebUI, `OLLAMA_HOST=0.0.0.0`, clientes de BD vectoriales sobre `http://` y servidores MCP remotos sin TLS.
+- **Combinación tóxica `TOX-AI-01`**: infraestructura IA expuesta junto a credenciales o clientes sin TLS.
+- **Parches automáticos** en `remediate.py` y mapeo a **OWASP LLM Top 10** y **NIST AI RMF**.
 
 ## Limitaciones conocidas de la v0.1
 

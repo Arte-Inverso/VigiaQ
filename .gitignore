@@ -8,3 +8,5 @@ escaneos/
 *.zip
 .DS_Store
 Thumbs.db
+
+*.patch
