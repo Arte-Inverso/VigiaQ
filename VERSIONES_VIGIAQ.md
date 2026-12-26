@@ -1,4 +1,4 @@
-# Especificación de Versiones — VigiaQ (`v0.1` → `v0.5`)
+# Especificación de Versiones — VigiaQ (`v0.1` → `v0.6`)
 
 Documento de referencia que describe qué contiene exactamente cada versión de **VigiaQ**, qué problema resuelve y qué artefactos genera.
 
@@ -13,6 +13,7 @@ Documento de referencia que describe qué contiene exactamente cada versión de 
 | **v0.3** | Defensa a velocidad de máquina | + **Secretos enmascarados**, **Exposición Docker/SSH**, **Pool Multi-LLM (`Gemini→OpenAI→Ollama`)**, **Grafo CBOM SVG/Mermaid**, **Auto-remediación** | + `grafo_cbom.json`, `parches_sugeridos.md`, Regla 6 (errores mudos) |
 | **v0.4** | Ecosistema abierto, MCP y precisión AST | + **Servidor MCP nativo**, **Reglas declarativas YAML**, **Ingesta SARIF 2.1.0**, **AST Python en `secrets.py`** (`v0.4.2`) | + `mcp_server.py`, `rules/*.yaml`, `--sarif`, 0 falsos positivos en `f-strings`/CSPRNG/logs |
 | **v0.5** | Inteligencia CTEM/ASPM y Cumplimiento | + **Auditoría Web/HTTP pasiva (`--url`)**, **Motor de Combinaciones Tóxicas**, **Mapeo automático ISO 27001 / OWASP / NIST / SFC** | + Alertas de rutas compuestas (`TOX-*`) y etiquetas de cumplimiento en `bom.json` y reportes |
+| **v0.6** | Auditoría de Shadow AI | + **Detector Shadow AI (`shadow_ai.py`)** para Ollama/vLLM/Qdrant/Chroma/Milvus/MCP sin TLS + **`TOX-AI-01`** + parches automáticos + **OWASP LLM Top 10 / NIST AI RMF** | + Cobertura completa de infraestructura IA expuesta y BD vectoriales |
 
 ---
 
@@ -59,3 +60,10 @@ Documento de referencia que describe qué contiene exactamente cada versión de 
   - **Auditoría Web/HTTP Pasiva (`live_web.py`):** integrada automáticamente en `--url`, Web UI y MCP. Con una sola petición `GET` de solo lectura revisa `HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, fugas de versión (`Server`/`X-Powered-By`), cookies sin `HttpOnly`/`Secure`/`SameSite`, scripts CDN sin `integrity` (SRI) y tokens guardados en `localStorage`.
   - **Motor de Combinaciones Tóxicas (`toxic.py`):** detecta rutas compuestas críticas (`TOX-WEB-01` secuestro de sesión `localStorage` + sin `CSP` + CDN sin SRI; `TOX-INFRA-01` secretos + exposición Docker/SSH; `TOX-PQC-01` producción sin `X25519MLKEM768`; `TOX-CRYPTO-01` TLS obsoleto + algoritmos rotos) destacadas en la portada del informe.
   - **Mapeo automático de Cumplimiento (`compliance.py`):** etiqueta cada hallazgo en `bom.json` (`cbom:controles`) y en el informe HTML/MD con controles exactos de **NIST IR 8547 / FIPS 203–205**, **IETF RFC 10024**, **ISO/IEC 27001:2022 (Anexo A.8)**, **OWASP Top 10** y **Ley 1581 / SFC (Colombia)**.
+
+### v0.6 — Auditoría de Shadow AI e Infraestructura LLM/Vectorial
+- **Qué hace:** Detecta servidores de IA, bases de datos vectoriales y conexiones MCP levantadas sin gobierno ni cifrado (*Shadow AI*), uniendo las 3 fronteras críticas de 2026–2027: **PQC + AppSec/Secretos + Seguridad de IA**.
+- **Capacidades añadidas:**
+  - **Detector Shadow AI (`shadow_ai.py`):** identifica puertos expuestos en `0.0.0.0` de **Ollama (`11434`)**, **Qdrant (`6333`/`6334`)**, **Milvus (`19530`)**, imágenes **vLLM / ChromaDB / Weaviate / OpenWebUI**, `OLLAMA_HOST=0.0.0.0`, clientes vectoriales sobre `http://` sin TLS y configuraciones `mcp*.json` remotas sin TLS.
+  - **Combinación Tóxica `TOX-AI-01`:** correlaciona infraestructura Shadow AI expuesta con credenciales o falta de TLS.
+  - **Auto-remediación y cumplimiento IA:** parches `diff` automáticos en `remediate.py` y mapeo a **OWASP LLM Top 10** y **NIST AI RMF**.

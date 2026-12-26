@@ -66,6 +66,10 @@ FAMILIAS = {
                                    nota="Accesible desde cualquier script JS en caso de XSS."),
     "web_info_leak": dict(nombre="Fuga de versión HTTP", vulnerable=False,
                           nota="Facilita reconocimiento rápido por marcos agénticos (Regla 6)."),
+    "shadow_ai_expuesto": dict(nombre="Shadow AI expuesto", vulnerable=False,
+                               nota="Servidor LLM o base de datos vectorial expuesto sin aislamiento ni autenticación."),
+    "shadow_ai_config": dict(nombre="Configuración de infraestructura IA", vulnerable=False,
+                             nota="Servicio de IA, BD vectorial o MCP que requiere TLS, autenticación y gobierno."),
 }
 
 # Propósitos de confidencialidad expuestos a HNDL ("harvest now, decrypt later")
@@ -142,6 +146,8 @@ REC = {
     "web_cdn_sin_sri": "Fijar versión exacta del script externo con atributo integrity=\"sha384-...\" crossorigin=\"anonymous\" o servirlo localmente.",
     "web_token_localstorage": "Migrar el token de sesión de localStorage a cookie HttpOnly; Secure; SameSite=Strict y aplicar Content-Security-Policy.",
     "web_info_leak": "Ocultar versiones exactas de software en cabeceras Server y X-Powered-By (server_tokens off en nginx).",
+    "shadow_ai_expuesto": "Restringir el servidor LLM/BD vectorial (Ollama, Qdrant, Milvus) a 127.0.0.1 o red privada y exigir autenticación detrás de un proxy HTTPS.",
+    "shadow_ai_config": "Inventariar el servicio de IA, exigir TLS (https://) y API key obligatoria en BD vectoriales y servidores MCP remotos.",
 }
 
 
@@ -258,6 +264,11 @@ def clasificar(h: Hallazgo) -> Hallazgo:
         nivel, rec = "MEDIO", REC["web_cdn_sin_sri"]
     elif fam == "web_info_leak":
         nivel, rec = "BAJO", REC["web_info_leak"]
+    elif fam == "shadow_ai_expuesto":
+        nivel, rec = "CRITICO", REC["shadow_ai_expuesto"]
+    elif fam == "shadow_ai_config":
+        nivel = "MEDIO" if props.get("imagen") else "ALTO"
+        rec = REC["shadow_ai_config"]
 
     # HNDL: asimétricos en intercambio/firma protegen datos que se leen hoy en secreto
     if FAMILIAS.get(fam, {}).get("vulnerable") and h.proposito in PROPOSITOS_EXPUESTOS:

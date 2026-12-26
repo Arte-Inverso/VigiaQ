@@ -38,6 +38,8 @@ CONTROLES_POR_FAMILIA: dict[str, list[str]] = {
     "web_cdn_sin_sri": ["OWASP A08:Software & Data Integrity", "ISO 27001 A.8.25"],
     "web_token_localstorage": ["OWASP A07:Auth Failures", "ISO 27001 A.8.5"],
     "web_info_leak": ["OWASP A05:Security Misconfiguration", "Práctica VigiaQ (Regla 6): errores mudos"],
+    "shadow_ai_expuesto": ["OWASP LLM Top 10", "NIST AI RMF", "ISO 27001 A.8.20", "Ley 1581 (Protección de datos/prompts)"],
+    "shadow_ai_config": ["OWASP LLM Top 10", "NIST AI RMF", "ISO 27001 A.8.24"],
     "lib": ["ISO 27001 A.8.8", "OWASP A06:Vulnerable Components"],
 }
 

@@ -132,4 +132,20 @@ def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
             "accion": "Retirar TLS 1.0/1.1 y algoritmos rotos de inmediato aplicando los parches en parches_sugeridos.md.",
         })
 
+    # 5. Shadow AI crítico: servidor LLM o BD vectorial expuesto + secretos o exposición crítica
+    ai_expuestos = [h for h in hallazgos if h.familia == "shadow_ai_expuesto"]
+    if ai_expuestos and ("secreto_expuesto" in fams or "exposicion_critica" in fams or "shadow_ai_config" in fams):
+        toxicas.append({
+            "id": "TOX-AI-01",
+            "severidad": "CRITICO",
+            "titulo": "Exposición crítica de Shadow AI (infraestructura LLM/Vectorial sin aislamiento)",
+            "descripcion": (
+                "Se detectaron servidores de IA o bases vectoriales expuestas en 0.0.0.0 junto con "
+                "credenciales o configuraciones de IA sin TLS/autenticación. Riesgo directo de robo de prompts, "
+                "embeddings corporativos y consumo no autorizado de GPU/API."
+            ),
+            "evidencias": [h.ubicacion for h in ai_expuestos[:3]],
+            "accion": "Aislar puertos de IA a 127.0.0.1, exigir autenticación y TLS en BD vectoriales/MCP y auditar logs.",
+        })
+
     return toxicas

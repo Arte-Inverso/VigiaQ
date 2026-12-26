@@ -127,6 +127,39 @@ def _parche_para(h: Hallazgo) -> dict | None:
                 "justificacion": "Frena ataques automatizados de fuerza bruta y credential stuffing.",
             }
 
+    if fam == "shadow_ai_expuesto":
+        if det.get("config") == "OLLAMA_HOST":
+            return {
+                "titulo": "Restringir Ollama a interfaz local (127.0.0.1)",
+                "antes": snip,
+                "despues": "OLLAMA_HOST=127.0.0.1:11434",
+                "justificacion": "Evita exponer inferencia LLM corporativa sin autenticación a internet (Shadow AI).",
+            }
+        if det.get("puerto"):
+            p = det["puerto"]
+            return {
+                "titulo": f"Aislar puerto Shadow AI ({det.get('servicio_ai', p)}) a 127.0.0.1",
+                "antes": snip,
+                "despues": f'- "127.0.0.1:{p}:{p}"  # O eliminar ports y usar red interna + proxy autenticado',
+                "justificacion": "Servidores LLM y bases de datos vectoriales no deben publicarse en 0.0.0.0.",
+            }
+
+    if fam == "shadow_ai_config":
+        if det.get("protocolo") == "http":
+            return {
+                "titulo": "Cifrar conexión a base de datos vectorial con HTTPS + API key",
+                "antes": snip,
+                "despues": snip.replace("http://", "https://") + "  # Añadir api_key desde variable de entorno",
+                "justificacion": "Evita transmisión en claro de embeddings y documentos corporativos.",
+            }
+        if det.get("mcp_url"):
+            return {
+                "titulo": "Exigir TLS (https://) en servidor MCP remoto",
+                "antes": snip,
+                "despues": snip.replace("http://", "https://"),
+                "justificacion": "El tráfico MCP entre agentes y herramientas debe viajar cifrado bajo TLS 1.3.",
+            }
+
     return None
 
 

@@ -42,6 +42,7 @@ PRIMITIVAS: dict[str, CryptoPrimitive] = {
     "web_header_faltante": CryptoPrimitive.UNKNOWN, "web_cookie_insegura": CryptoPrimitive.UNKNOWN,
     "web_cdn_sin_sri": CryptoPrimitive.UNKNOWN, "web_token_localstorage": CryptoPrimitive.UNKNOWN,
     "web_info_leak": CryptoPrimitive.UNKNOWN,
+    "shadow_ai_expuesto": CryptoPrimitive.UNKNOWN, "shadow_ai_config": CryptoPrimitive.UNKNOWN,
 }
 
 FUNCIONES: dict[Proposito, list[CryptoFunction]] = {

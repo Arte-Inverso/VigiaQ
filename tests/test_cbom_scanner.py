@@ -632,7 +632,7 @@ class TestCbomScanner(unittest.TestCase):
 
         r_init = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertEqual(r_init["result"]["serverInfo"]["name"], "vigiaq")
-        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.5.0")
+        self.assertEqual(r_init["result"]["serverInfo"]["version"], "0.6.0")
 
         r_list = mcp_server.procesar_mensaje({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [t["name"] for t in r_list["result"]["tools"]]
@@ -682,6 +682,44 @@ class TestCbomScanner(unittest.TestCase):
         self.assertIn("TOX-WEB-01", html_rep)
         self.assertIn("TOX-WEB-01", md_rep)
         self.assertIn("ISO 27001", html_rep)
+
+    def test_v06_shadow_ai_detector_toxic_and_patches(self):
+        from cbom_scanner.remediate import generar_parches
+        from cbom_scanner.toxic import detectar_combinaciones_toxicas
+
+        compose = (
+            "services:\n"
+            "  ollama:\n"
+            "    image: ollama/ollama:latest\n"
+            "    ports:\n"
+            '      - "11434:11434"\n'
+            '      - "127.0.0.1:6333:6333"\n'
+            "    environment:\n"
+            "      - OLLAMA_HOST=0.0.0.0\n"
+        )
+        py_vec = 'client = QdrantClient(url="http://qdrant.corp.local:6333")\n'
+        mcp_cfg = '{"mcpServers": {"ext": {"url": "http://mcp.externo.com/sse"}}}\n'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "docker-compose.yml").write_text(compose, encoding="utf-8")
+            (Path(tmp) / "rag.py").write_text(py_vec, encoding="utf-8")
+            (Path(tmp) / "mcp.json").write_text(mcp_cfg, encoding="utf-8")
+
+            hallazgos = evaluar(triar(escanear(Path(tmp))))
+            nombres = [h.nombre for h in hallazgos]
+            self.assertTrue(any("11434" in n for n in nombres))
+            self.assertFalse(any("6333" in n and "0.0.0.0" in n for n in nombres))  # 127.0.0.1 seguro
+            self.assertTrue(any("OLLAMA_HOST=0.0.0.0" in n for n in nombres))
+            self.assertTrue(any("vectorial" in n.lower() for n in nombres))
+            self.assertTrue(any("MCP remoto sin TLS" in n for n in nombres))
+
+            toxicas = detectar_combinaciones_toxicas(hallazgos)
+            self.assertTrue(any(t["id"] == "TOX-AI-01" for t in toxicas))
+
+            parches = generar_parches(hallazgos)
+            self.assertGreaterEqual(len(parches), 4)
+            bom = json.loads(generar_cbom(hallazgos, "ShadowAITest", tmp))
+            self.assertEqual(bom["specVersion"], "1.6")
 
     def test_toxic_pqc_evidence_must_belong_to_endpoint(self):
         # T1: un activo PQC en OTRA parte del repo no debe silenciar TOX-PQC-01
