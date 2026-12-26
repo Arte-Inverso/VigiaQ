@@ -776,6 +776,25 @@ class TestCbomScanner(unittest.TestCase):
         toxicas = detectar_combinaciones_toxicas([secreto, vector_cercano])
         self.assertTrue(any(t["id"] == "TOX-INFRA-01" for t in toxicas))
 
+    def test_tox_ai01_requires_shared_component(self):
+        # Precisión TOX-AI-01: exposición IA y vector en componentes distintos NO disparan la alerta
+        from cbom_scanner.toxic import detectar_combinaciones_toxicas
+
+        def _h(familia, archivo, linea, nombre, **det):
+            return Hallazgo(fuente=Fuente.CONFIGURACION, archivo=archivo, linea=linea,
+                            nombre=nombre, familia=familia, detalles=det)
+
+        ia_lejos = _h("shadow_ai_expuesto", "ia/docker-compose.yml", 6,
+                      "Shadow AI expuesto en 0.0.0.0: Ollama LLM (puerto 11434)", puerto="11434")
+        secreto_lejano = _h("secreto_expuesto", "app/config.py", 8, "Secreto en texto plano")
+        self.assertFalse(any(t["id"] == "TOX-AI-01"
+                             for t in detectar_combinaciones_toxicas([ia_lejos, secreto_lejano])))
+
+        ia_cerca = _h("shadow_ai_expuesto", "app/docker-compose.yml", 6,
+                      "Shadow AI expuesto en 0.0.0.0: Ollama LLM (puerto 11434)", puerto="11434")
+        toxicas = detectar_combinaciones_toxicas([ia_cerca, secreto_lejano])
+        self.assertTrue(any(t["id"] == "TOX-AI-01" for t in toxicas))
+
     def test_compliance_labels_external_and_ley1581_cookies(self):
         # C1/C2: etiquetas externas y Ley 1581 en cookies con datos personales
         from cbom_scanner.compliance import etiquetar_cumplimiento

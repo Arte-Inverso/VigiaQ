@@ -75,3 +75,4 @@ Documento de referencia que describe qué contiene exactamente cada versión de 
   - Salidas `escaneo_propio/` y `salida_ejemplo/` regeneradas con la herramienta v0.6.1, sin rutas locales del equipo de desarrollo.
   - `vigiaq_v0.5.0_fixes_auditoria.patch` fuera del tracking de git (patrón `*.patch` en `.gitignore`).
   - README actualizado a v0.6 con secciones de novedades v0.5 y v0.6.
+  - Precisión en TOX-AI-01: exige componente común entre la exposición IA y el vector (mismo criterio _mismo_componente que TOX-INFRA-01).

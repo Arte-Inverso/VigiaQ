@@ -133,8 +133,19 @@ def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
         })
 
     # 5. Shadow AI crítico: servidor LLM o BD vectorial expuesto + secretos o exposición crítica
+    #    Precisión: exige componente común (mismo archivo/subárbol) entre la exposición IA
+    #    y el vector, igual que TOX-INFRA-01, para no mezclar módulos distintos.
     ai_expuestos = [h for h in hallazgos if h.familia == "shadow_ai_expuesto"]
-    if ai_expuestos and ("secreto_expuesto" in fams or "exposicion_critica" in fams or "shadow_ai_config" in fams):
+    vectores_ai = [
+        h for h in hallazgos
+        if h.familia in ("secreto_expuesto", "exposicion_critica", "shadow_ai_config")
+    ]
+    pares_ai = [
+        (a, v) for a in ai_expuestos for v in vectores_ai
+        if _mismo_componente(a.archivo, v.archivo)
+    ]
+    if pares_ai:
+        evidencias_ai = [a.ubicacion for a, _ in pares_ai[:3]] + [v.ubicacion for _, v in pares_ai[:3]]
         toxicas.append({
             "id": "TOX-AI-01",
             "severidad": "CRITICO",
@@ -144,7 +155,7 @@ def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
                 "credenciales o configuraciones de IA sin TLS/autenticación. Riesgo directo de robo de prompts, "
                 "embeddings corporativos y consumo no autorizado de GPU/API."
             ),
-            "evidencias": [h.ubicacion for h in ai_expuestos[:3]],
+            "evidencias": sorted(set(evidencias_ai)),
             "accion": "Aislar puertos de IA a 127.0.0.1, exigir autenticación y TLS en BD vectoriales/MCP y auditar logs.",
         })
 
