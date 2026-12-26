@@ -5,8 +5,34 @@ real de ataque o exposición crítica compuesta.
 """
 from __future__ import annotations
 
+import re
+
 from .models import Hallazgo
 from .risk_engine import es_post_cuantico
+
+
+def _directorios(ruta: str) -> list[str]:
+    """Componentes de directorio de una ruta (POSIX o Windows), sin el nombre de archivo."""
+    partes = [p for p in re.split(r"[\\/]+", ruta.strip()) if p]
+    return partes[:-1]
+
+
+def _mismo_componente(ruta_a: str, ruta_b: str) -> bool:
+    """T2: True si dos rutas pertenecen al mismo archivo, carpeta o subárbol común.
+
+    Evita correlacionar un secreto de un módulo (p. ej. `app/`) con una exposición
+    de otro (`infra/`). Dos archivos sueltos en la raíz del proyecto SÍ se
+    consideran relacionados (p. ej. `.env` + `docker-compose.yml`).
+    """
+    dir_a, dir_b = _directorios(ruta_a), _directorios(ruta_b)
+    if not dir_a and not dir_b:
+        return True
+    comunes = 0
+    for x, y in zip(dir_a, dir_b):
+        if x != y:
+            break
+        comunes += 1
+    return comunes >= 1
 
 
 def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
@@ -40,15 +66,21 @@ def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
         })
 
     # 2. Escalamiento a root / compromiso total: secreto expuesto + vector de escalamiento (docker.sock/privileged/root/SSH)
-    tiene_secreto = "secreto_expuesto" in fams
+    #    T2: solo se correlacionan si comparten componente (mismo subárbol/carpeta),
+    #    para no mezclar secretos de un módulo con exposiciones de otro.
+    secretos = [h for h in hallazgos if h.familia == "secreto_expuesto"]
     vectores_esc = [
         h for h in hallazgos
         if h.familia == "exposicion_critica"
         or (h.familia == "exposicion_red" and (h.detalles.get("user") or h.detalles.get("puerto")))
     ]
-    if tiene_secreto and vectores_esc:
-        evidencias = [h.ubicacion for h in hallazgos if h.familia == "secreto_expuesto"][:3] + [
-            h.ubicacion for h in vectores_esc[:3]
+    pares_cadena = [
+        (s, v) for s in secretos for v in vectores_esc
+        if _mismo_componente(s.archivo, v.archivo)
+    ]
+    if pares_cadena:
+        evidencias = [s.ubicacion for s, _ in pares_cadena[:3]] + [
+            v.ubicacion for _, v in pares_cadena[:3]
         ]
         toxicas.append({
             "id": "TOX-INFRA-01",
@@ -63,10 +95,15 @@ def detectar_combinaciones_toxicas(hallazgos: list[Hallazgo]) -> list[dict]:
         })
 
     # 3. Exposición HNDL en producción: TLS en vivo sin intercambio híbrido PQ/T + certificado clásico RSA/ECC
-    tiene_tls_vivo = any("Endpoint TLS en vivo" in h.nombre for h in hallazgos)
-    tiene_pqc = any(es_post_cuantico(h) for h in hallazgos)
+    #    T1: la evidencia PQC solo desactiva la alerta si pertenece al propio endpoint
+    #    escaneado (mismo `archivo`/etiqueta). Un activo PQC en otra parte del repo
+    #    (p. ej. un sshd de laboratorio) no debe silenciar el endpoint TLS real.
+    h_endpoint = next((h for h in hallazgos if "Endpoint TLS en vivo" in h.nombre), None)
     certs_clasicos = [h for h in hallazgos if h.familia in ("rsa", "ecc") and "TLS en vivo" in str(h.detalles.get("formato", ""))]
-    if tiene_tls_vivo and not tiene_pqc and certs_clasicos:
+    pqc_en_endpoint = h_endpoint is not None and any(
+        es_post_cuantico(h) and h.archivo == h_endpoint.archivo for h in hallazgos
+    )
+    if h_endpoint is not None and not pqc_en_endpoint and certs_clasicos:
         toxicas.append({
             "id": "TOX-PQC-01",
             "severidad": "ALTO",

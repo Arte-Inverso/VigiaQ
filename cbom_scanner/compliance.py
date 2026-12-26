@@ -5,6 +5,10 @@ Etiqueta cada hallazgo con controles concretos de:
   - ISO/IEC 27001:2022 (Anexo A.8)
   - OWASP Top 10
   - Protección de datos Colombia (Ley 1581 / SFC)
+
+Convención: los controles con prefijo "Práctica VigiaQ" son reglas propias de la
+herramienta, no normas externas; se etiquetan aparte para no mezclarlas con
+normas verificables ante una audiencia externa.
 """
 from __future__ import annotations
 
@@ -26,14 +30,14 @@ CONTROLES_POR_FAMILIA: dict[str, list[str]] = {
     "protocolo_ssh": ["ISO 27001 A.8.20", "ISO 27001 A.8.24"],
     "jwt": ["OWASP A07:Auth Failures", "ISO 27001 A.8.24"],
     "sin_cifrar": ["ISO 27001 A.8.24", "Ley 1581 / SFC (Cifrado en reposo)", "OWASP A02:Cryptographic Failures"],
-    "secreto_expuesto": ["ISO 27001 A.8.5", "OWASP A07:Auth Failures", "SFC / ColCERT (Gestión de secretos)"],
+    "secreto_expuesto": ["ISO 27001 A.8.5", "OWASP A07:Auth Failures", "Práctica VigiaQ: gestión de secretos"],
     "exposicion_critica": ["ISO 27001 A.8.9", "ISO 27001 A.8.20", "OWASP A05:Security Misconfiguration"],
     "exposicion_red": ["ISO 27001 A.8.20", "OWASP A05:Security Misconfiguration"],
     "web_header_faltante": ["OWASP A05:Security Misconfiguration", "ISO 27001 A.8.20"],
-    "web_cookie_insegura": ["OWASP A07:Auth Failures", "ISO 27001 A.8.5"],
+    "web_cookie_insegura": ["OWASP A07:Auth Failures", "ISO 27001 A.8.5", "Ley 1581 / SFC (Datos personales en cookies)"],
     "web_cdn_sin_sri": ["OWASP A08:Software & Data Integrity", "ISO 27001 A.8.25"],
     "web_token_localstorage": ["OWASP A07:Auth Failures", "ISO 27001 A.8.5"],
-    "web_info_leak": ["OWASP A05:Security Misconfiguration", "FBI/Google Regla 6"],
+    "web_info_leak": ["OWASP A05:Security Misconfiguration", "Práctica VigiaQ (Regla 6): errores mudos"],
     "lib": ["ISO 27001 A.8.8", "OWASP A06:Vulnerable Components"],
 }
 

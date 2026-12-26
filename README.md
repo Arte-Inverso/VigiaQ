@@ -21,6 +21,17 @@ Es el primer producto del plan de cripto-agilidad post-cuántica: el paso 1 de
 toda migración es saber **qué** criptografía tiene la organización, y eso es
 exactamente lo que esta herramienta automatiza.
 
+## Uso responsable
+
+VigiaQ escanea **únicamente activos propios o autorizados**. El escaneo en vivo
+(`--url`, `/api/scan-tls`) es 100% pasivo (una lectura) y se identifica en el
+`User-Agent` como `VigiaQ/<versión> (+https://github.com/Arte-Inverso/VigiaQ)`
+para que el operador del objetivo pueda reconocer la auditoría y contactar al
+operador del escáner. No suplanta navegadores ni oculta su identidad. No escanees
+infraestructura de terceros sin autorización escrita. La interfaz web se niega a
+arrancar sin autenticación en un host público (`--permitir-sin-auth` lo fuerza
+bajo responsabilidad del operador).
+
 ---
 
 ## Instalación

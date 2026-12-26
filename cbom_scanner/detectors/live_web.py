@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
+from .. import NOMBRE_PRODUCTO, __version__
 from ..models import Fuente, Hallazgo, Proposito
 
 RE_SCRIPT_SRC = re.compile(r'<script\b([^>]*\bsrc\s*=\s*["\'](https?://[^"\']+)["\'][^>]*)>', re.I)
@@ -120,13 +121,21 @@ def analizar_respuesta_http(url: str, headers: dict[str, str], body: str) -> lis
 
 
 def escanear_web_pasivo(destino: str, timeout: int = 10) -> list[Hallazgo]:
-    """Ejecuta una única petición GET pasiva y analiza cabeceras + HTML público."""
+    """Ejecuta una única petición GET pasiva y analiza cabeceras + HTML público.
+
+    S2 (uso responsable): el User-Agent se identifica honestamente como VigiaQ
+    (sin suplantar un navegador) y referencia el repositorio para que el
+    operador del objetivo pueda reconocer la auditoría y contactar al operador.
+    """
     url = destino.strip()
     if "://" not in url:
         url = f"https://{url}"
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; VigiaQ-PassiveAudit/0.5)"},
+        headers={
+            "User-Agent": f"{NOMBRE_PRODUCTO}/{__version__} "
+                          "(auditoría CBOM pasiva; +https://github.com/Arte-Inverso/VigiaQ)",
+        },
     )
     ctx = ssl.create_default_context()
     try:

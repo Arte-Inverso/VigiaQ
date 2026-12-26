@@ -50,13 +50,21 @@ curl http://127.0.0.1:8080/api/health
 
 Deberías ver: `{"status": "ok", "producto": "VigiaQ", "version": "0.2.0"}`.
 
+> **Seguridad antes de exponer:** el contenedor escucha solo en `127.0.0.1` del
+> servidor (así lo publica `docker-compose.yml`) y VigiaQ **se niega a arrancar
+> sin autenticación en un host público**. Antes de publicarlo detrás del reverse
+> proxy, genere credenciales con `python web_app.py --generar-credenciales MiClaveSegura`
+> y péguelas en el `.env` (permisos 600, fuera de git): `VIGIAQ_PASSWORD_HASH`,
+> `VIGIAQ_API_TOKEN` y `VIGIAQ_SESSION_SECRET`.
+
 ## 4. Abrir puerto o publicar con HTTPS (recomendado para producción)
 
-### Prueba rápida por IP (puerto 8080)
+### Prueba rápida desde tu PC (túnel SSH, sin abrir puertos)
+
 ```bash
-ufw allow 8080/tcp
+ssh -L 8080:127.0.0.1:8080 root@TU_IP_CONTABO
 ```
-Abre en tu navegador: `http://TU_IP_CONTABO:8080`
+Abre en tu navegador: `http://127.0.0.1:8080`
 
 ### Producción con dominio + HTTPS gratis (Caddy o Nginx)
 Si tienes un dominio apuntando a la IP de Contabo (ej. `vigiaq.tudominio.com`), la forma más rápida con HTTPS automático es **Caddy**:

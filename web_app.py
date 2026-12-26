@@ -16,6 +16,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import ipaddress
 import io
 import json
 import os
@@ -154,6 +155,38 @@ class GestorAuth:
             return False
         token = header_auth[7:].strip()
         return hmac.compare_digest(token, self.api_token)
+
+
+HOSTS_LOOPBACK = {"localhost", "::1"}
+
+
+def es_host_loopback(host: str) -> bool:
+    """True si el host de escucha solo es accesible desde la propia máquina."""
+    texto = (host or "").strip().lower()
+    if texto in HOSTS_LOOPBACK or texto.startswith("127."):
+        return True
+    try:
+        return ipaddress.ip_address(texto).is_loopback
+    except ValueError:
+        return False
+
+
+def verificar_arranque_seguro(host: str, auth_activo: bool, permitir_sin_auth: bool = False) -> None:
+    """S1: impide publicar la interfaz web SIN autenticación en un host no local.
+
+    Una instancia abierta en 0.0.0.0 expone a internet un escáner de terceros
+    (scan-tls / scan-git / scan-zip): el patrón exacto que dejó frameworks
+    agénticos expuestos en las noticias. Para arrancar abierta a propósito hay
+    que aceptarlo explícitamente con --permitir-sin-auth.
+    """
+    if auth_activo or permitir_sin_auth or es_host_loopback(host):
+        return
+    raise SystemExit(
+        f"{NOMBRE_PRODUCTO}: arranque negado — la web quedaría ABIERTA (sin autenticación) "
+        f"escuchando en {host}. Configure VIGIAQ_PASSWORD_HASH o VIGIAQ_API_TOKEN en .env, "
+        "use --host 127.0.0.1 detrás de un reverse proxy con TLS, o fuerce el arranque "
+        "abierto con --permitir-sin-auth (no recomendado en producción)."
+    )
 
 
 LOGIN_HTML = f"""<!DOCTYPE html>
@@ -640,6 +673,8 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--generar-credenciales", metavar="CONTRASENA", default=None,
                         help="Genera hash scrypt + API token + secreto de sesión listos para .env")
+    parser.add_argument("--permitir-sin-auth", action="store_true",
+                        help="Permite arrancar SIN autenticación en un host no local (NO recomendado)")
     args = parser.parse_args()
     if args.generar_credenciales is not None:
         print(f"VIGIAQ_ADMIN_USER=admin")
@@ -647,7 +682,14 @@ def main() -> int:
         print(f"VIGIAQ_API_TOKEN={secrets.token_urlsafe(32)}")
         print(f"VIGIAQ_SESSION_SECRET={secrets.token_hex(32)}")
         return 0
-    srv = crear_servidor(args.host, args.port)
+    auth = GestorAuth(
+        usuario=os.environ.get("VIGIAQ_ADMIN_USER", "admin"),
+        clave_o_hash=os.environ.get("VIGIAQ_PASSWORD_HASH") or os.environ.get("VIGIAQ_ADMIN_PASSWORD", ""),
+        api_token=os.environ.get("VIGIAQ_API_TOKEN", ""),
+        secreto_sesion=os.environ.get("VIGIAQ_SESSION_SECRET", ""),
+    )
+    verificar_arranque_seguro(args.host, auth.activo, args.permitir_sin_auth)
+    srv = crear_servidor(args.host, args.port, auth=auth)
     modo_auth = "ACTIVA (scrypt + HMAC-SHA256 / Bearer)" if srv.RequestHandlerClass.auth.activo else "ABIERTA (configure VIGIAQ_PASSWORD_HASH en .env)"
     print(f"{NOMBRE_PRODUCTO} Web v{__version__} escuchando en http://{args.host}:{args.port} · Seguridad: {modo_auth}")
     try:

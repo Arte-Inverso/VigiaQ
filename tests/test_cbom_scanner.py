@@ -683,6 +683,140 @@ class TestCbomScanner(unittest.TestCase):
         self.assertIn("TOX-WEB-01", md_rep)
         self.assertIn("ISO 27001", html_rep)
 
+    def test_toxic_pqc_evidence_must_belong_to_endpoint(self):
+        # T1: un activo PQC en OTRA parte del repo no debe silenciar TOX-PQC-01
+        from cbom_scanner.toxic import detectar_combinaciones_toxicas
+
+        endpoint = Hallazgo(
+            fuente=Fuente.CONFIGURACION, archivo="api.ejemplo.co:443", linea=0,
+            nombre="Endpoint TLS en vivo (TLSv1.3)", familia="protocolo_tls",
+            detalles={"version": "1.3", "host": "api.ejemplo.co", "puerto": 443},
+        )
+        cert_clasico = Hallazgo(
+            fuente=Fuente.CERTIFICADO, archivo="api.ejemplo.co:443", linea=0,
+            nombre="Certificado RSA-2048", familia="rsa",
+            detalles={"bits": 2048, "formato": "DER (TLS en vivo)"},
+        )
+        pqc_otro_lugar = Hallazgo(
+            fuente=Fuente.CONFIGURACION, archivo="config/sshd_config", linea=3,
+            nombre="SSH con kex híbrido mlkem768x25519-sha256", familia="protocolo_ssh",
+            detalles={"kex_pqc": True},
+        )
+        toxicas = detectar_combinaciones_toxicas([endpoint, cert_clasico, pqc_otro_lugar])
+        self.assertTrue(any(t["id"] == "TOX-PQC-01" for t in toxicas))
+
+        # En cambio, si el PROPIO endpoint negoció el híbrido, la alerta sí se suprime
+        pqc_endpoint = Hallazgo(
+            fuente=Fuente.CONFIGURACION, archivo="api.ejemplo.co:443", linea=0,
+            nombre="Intercambio híbrido PQ/T X25519MLKEM768 (TLS 1.3 en vivo)",
+            familia="pqc_mlkem", detalles={"hibrido": True},
+        )
+        toxicas_ok = detectar_combinaciones_toxicas(
+            [endpoint, cert_clasico, pqc_otro_lugar, pqc_endpoint]
+        )
+        self.assertFalse(any(t["id"] == "TOX-PQC-01" for t in toxicas_ok))
+
+    def test_toxic_infra_requires_shared_component(self):
+        # T2: secreto y exposición de componentes distintos NO forman la cadena
+        from cbom_scanner.toxic import _mismo_componente, detectar_combinaciones_toxicas
+
+        self.assertTrue(_mismo_componente("app/config.py", "app/Dockerfile"))
+        self.assertTrue(_mismo_componente(".env", "Dockerfile"))  # ambos en raíz
+        self.assertFalse(_mismo_componente("app/config.py", "infra/Dockerfile"))
+        self.assertFalse(_mismo_componente("ejemplo/secreto.env", "config/sshd_config"))
+
+        def _h(familia, archivo, linea, nombre, **det):
+            return Hallazgo(fuente=Fuente.CONFIGURACION, archivo=archivo, linea=linea,
+                            nombre=nombre, familia=familia, detalles=det)
+
+        secreto = _h("secreto_expuesto", "app/config.py", 8, "Secreto en texto plano")
+        vector_lejano = _h("exposicion_critica", "infra/Dockerfile", 5, "Montaje de docker.sock")
+        self.assertFalse(any(t["id"] == "TOX-INFRA-01"
+                             for t in detectar_combinaciones_toxicas([secreto, vector_lejano])))
+
+        vector_cercano = _h("exposicion_critica", "app/Dockerfile", 5, "Montaje de docker.sock")
+        toxicas = detectar_combinaciones_toxicas([secreto, vector_cercano])
+        self.assertTrue(any(t["id"] == "TOX-INFRA-01" for t in toxicas))
+
+    def test_compliance_labels_external_and_ley1581_cookies(self):
+        # C1/C2: etiquetas externas y Ley 1581 en cookies con datos personales
+        from cbom_scanner.compliance import etiquetar_cumplimiento
+
+        hallazgos = [
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="web", linea=0,
+                     nombre="Cookie sin banderas", familia="web_cookie_insegura"),
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="web", linea=0,
+                     nombre="Fuga de versión", familia="web_info_leak"),
+            Hallazgo(fuente=Fuente.CONFIGURACION, archivo="app", linea=0,
+                     nombre="Secreto en texto plano", familia="secreto_expuesto"),
+            Hallazgo(fuente=Fuente.CODIGO, archivo="x.py", linea=1,
+                     nombre="Desconocido", familia="familia_nueva"),
+        ]
+        etiquetar_cumplimiento(hallazgos)
+        ctl = [h.detalles["controles"] for h in hallazgos]
+        self.assertIn("Ley 1581 / SFC (Datos personales en cookies)", ctl[0])
+        self.assertIn("Práctica VigiaQ (Regla 6): errores mudos", ctl[1])
+        self.assertIn("Práctica VigiaQ: gestión de secretos", ctl[2])
+        self.assertNotIn("FBI/Google Regla 6", ctl[1])
+        self.assertNotIn("SFC / ColCERT (Gestión de secretos)", ctl[2])
+        self.assertEqual(ctl[3], ["ISO 27001 A.8.24"])  # fallback por defecto
+
+    def test_web_app_refuses_open_auth_on_public_host(self):
+        # S1: arranque seguro — sin auth en host no local debe negarse
+        from web_app import es_host_loopback, verificar_arranque_seguro
+
+        self.assertTrue(es_host_loopback("127.0.0.1"))
+        self.assertTrue(es_host_loopback("localhost"))
+        self.assertTrue(es_host_loopback("::1"))
+        self.assertFalse(es_host_loopback("0.0.0.0"))
+        self.assertFalse(es_host_loopback("192.168.1.10"))
+
+        # loopback sin auth: permitido (desarrollo)
+        verificar_arranque_seguro("127.0.0.1", auth_activo=False)
+        # host público con auth: permitido
+        verificar_arranque_seguro("0.0.0.0", auth_activo=True)
+        # host público sin auth: SystemExit
+        with self.assertRaises(SystemExit):
+            verificar_arranque_seguro("0.0.0.0", auth_activo=False)
+        # ... salvo que se acepte explícitamente el riesgo
+        verificar_arranque_seguro("0.0.0.0", auth_activo=False, permitir_sin_auth=True)
+
+    def test_live_web_identifies_as_vigiaq_user_agent(self):
+        # S2: el User-Agent identifica honestamente a VigiaQ (no suplanta navegador)
+        import threading
+        import urllib.request
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from cbom_scanner.detectors.live_web import escanear_web_pasivo
+
+        capturado: dict[str, str] = {}
+
+        class _Servidor(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                capturado["ua"] = self.headers.get("User-Agent", "")
+                cuerpo = b"<html><body><p>ok</p></body></html>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def log_message(self, *args):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _Servidor)
+        puerto = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            hallazgos = escanear_web_pasivo(f"http://127.0.0.1:{puerto}")
+            self.assertIsNotNone(hallazgos)
+            ua = capturado.get("ua", "")
+            self.assertTrue(ua.startswith("VigiaQ/"), ua)
+            self.assertIn("github.com/Arte-Inverso/VigiaQ", ua)
+            self.assertNotIn("Mozilla", ua)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
